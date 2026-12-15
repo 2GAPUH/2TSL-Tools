@@ -781,10 +781,58 @@
     }
 
     .layout-section .setting-item.compact {
-      padding: 8px 0;
+      padding: 4px 0;
       margin-bottom: 0;
       border: none;
       background: transparent;
+    }
+
+    .setting-item[hidden] {
+      display: none !important;
+    }
+
+    .setting-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .setting-help {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      padding: 0;
+      border: 1px solid var(--border-color);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--text-muted);
+      font: inherit;
+      font-size: 11px;
+      line-height: 14px;
+      cursor: help;
+    }
+
+    .setting-help:hover,
+    .setting-help:focus {
+      color: var(--accent);
+      border-color: var(--accent);
+      outline: none;
+    }
+
+    .setting-help-tip {
+      position: fixed;
+      z-index: 10000;
+      max-width: 240px;
+      padding: 8px 10px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-size: calc(12px * var(--font-scale));
+      line-height: 1.4;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+      pointer-events: none;
     }
 
     .layout-controls {
@@ -1109,6 +1157,41 @@
     .settings-action-btn:hover {
       background: var(--hover-bg);
       color: var(--text-primary);
+    }
+
+    .useful-link {
+      display: block;
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--accent);
+      font-size: calc(13px * var(--font-scale));
+      text-decoration: none;
+    }
+
+    button.useful-link {
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .useful-link:hover {
+      background: var(--hover-bg);
+    }
+
+    .useful-link:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .useful-help {
+      margin: 8px 2px 0;
+      color: var(--text-secondary);
+      font-size: calc(12px * var(--font-scale));
+      line-height: 1.45;
     }
 
     .settings-btn-row {
@@ -1810,287 +1893,279 @@
         Функционал расширения
       </div>
       
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Шаблоны Omnichat</div>
-          <div class="setting-description">Добавляет вкладку с вашими шаблонами</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingOmnichatTemplates" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-      
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Прокрутка к обращениям</div>
-          <div class="setting-description">Кнопка вверх в чате Omnichat: переход к блокам «Обращение #… создано»</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingOmnichatScrollToAppeal" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Вкладка справа от текущей</div>
-          <div class="setting-description">Переходы в TTM, Onyma, SIPAL, SSH и другие системы открываются сразу справа от активной вкладки</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingOpenTabAdjacent">
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-      
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Панель "Учёт заявок"</div>
-          <div class="setting-description">Боковая панель на странице Omnichat</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingAccountingPanel" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Автосброс статистики</div>
-          <div class="setting-description">Автоматически обнулять учёт заявок в указанное время (например, в конце смены)</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingAutoResetShift">
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Переход Grafana → SSH</div>
-          <div class="setting-description">Делает IP адрес кликабельным для перехода на SSH</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingGrafanaSSH" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Подсказка по MAC в ЕПД</div>
-          <div class="setting-description">При наведении на MAC-адрес показывает производителя и дату регистрации</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingEpdMacYear" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Модель коммутатора в ЕПД</div>
-          <div class="setting-description">Клик по модели в техническом учёте открывает статью в ЕБЗ</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingEpdSwitchModel" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-      
-      <div class="layout-section ttm-settings">
-        <button type="button" id="toggleTtmSettings" class="layout-more-btn">Настройки TTM ▼</button>
-        <div id="ttmSettingsPanel" class="layout-advanced">
+      <div class="layout-section">
+        <button type="button" class="layout-more-btn section-toggle" data-section="omnichat" data-label="Omnichat">Omnichat ▼</button>
+        <div class="layout-advanced" data-section-panel="omnichat">
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Ссылки из чата</div>
-              <div class="setting-description">НЛС и номера заявок в Omnichat открывают TTM</div>
+            <div class="setting-name">
+              <span class="setting-label">Шаблоны</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Добавляет вкладку с вашими шаблонами">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingOmnichatTemplates" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Прокрутка к обращениям</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Кнопка вверх в чате Omnichat: переход к блокам «Обращение #… создано»">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingOmnichatScrollToAppeal" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Учёт заявок</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Боковая панель на странице Omnichat">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingAccountingPanel" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Автосброс статистики</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Обнуляет учёт заявок в заданное время. Время ставится на вкладке «Учёт заявок»">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingAutoResetShift">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="layout-section ttm-settings">
+        <button type="button" id="toggleTtmSettings" class="layout-more-btn section-toggle" data-section="ttm" data-label="TTM">TTM ▼</button>
+        <div id="ttmSettingsPanel" class="layout-advanced" data-section-panel="ttm">
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Ссылки из чата</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="НЛС и номера заявок в Omnichat открывают TTM">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingOmnichatTTMLinks" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Кнопка на форму</div>
-              <div class="setting-description">Переход к форме ассистента</div>
+            <div class="setting-name">
+              <span class="setting-label">Кнопка на форму</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Переход к форме ассистента">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTTMButton" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Напоминалка</div>
-              <div class="setting-description">Таймер по заявке</div>
+            <div class="setting-name">
+              <span class="setting-label">Напоминалка</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Таймер по заявке">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingReminder" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Переход в Onyma</div>
-              <div class="setting-description">Поиск лицевого счёта</div>
+            <div class="setting-name">
+              <span class="setting-label">Переход в Onyma</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Поиск лицевого счёта">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTTMOnyma" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Переход в SIPAL</div>
-              <div class="setting-description">Поиск лицевого счёта</div>
+            <div class="setting-name">
+              <span class="setting-label">Переход в SIPAL</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Поиск лицевого счёта">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTTMSipal" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Конструктор комментария</div>
-              <div class="setting-description">Своё окно с черновиком по заявке</div>
+            <div class="setting-name">
+              <span class="setting-label">Конструктор комментария</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Своё окно с черновиком по заявке">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTTMCommentBuilder" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact" id="settingTTMCommentBuilderAutofillRow">
-            <div>
-              <div class="setting-label">Автозаполнение конструктора</div>
-              <div class="setting-description">Контакт для дозвона из заявки</div>
+            <div class="setting-name">
+              <span class="setting-label">Автозаполнение конструктора</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Контакт для дозвона из заявки">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTTMCommentBuilderAutofill" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact" id="settingTTMCommentBuilderSnippetsRow">
-            <div>
-              <div class="setting-label">Быстрые фразы</div>
-              <div class="setting-description">Шаблоны слева от полей конструктора</div>
+            <div class="setting-name">
+              <span class="setting-label">Быстрые фразы</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Шаблоны слева от полей конструктора">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTTMCommentBuilderSnippets" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Теги дозвона АГО</div>
-              <div class="setting-description">На «Выполнить» тег в начало комментария</div>
+            <div class="setting-name">
+              <span class="setting-label">Теги дозвона АГО</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="На «Выполнить» тег в начало комментария">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTtmAgoTags" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact" id="settingTtmAgoAutoTimeRow">
-            <div>
-              <div class="setting-label">Ставить время дозвона</div>
-              <div class="setting-description">Для «чат сорвался» и «неактивчат»</div>
+            <div class="setting-name">
+              <span class="setting-label">Ставить время дозвона</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Для «чат сорвался» и «неактивчат»">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTtmAgoAutoTime" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact" id="settingTtmAgoDelayRow">
-            <div>
-              <div class="setting-label">Отложить, минут</div>
-              <div class="setting-description">Одно значение на оба случая</div>
+            <div class="setting-name">
+              <span class="setting-label">Отложить, минут</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Одно значение на «чат сорвался» и «неактивчат»">?</button>
             </div>
             <input type="number" id="settingTtmAgoDelayMinutes" class="ttm-delay-input" min="1" max="1440" step="1" value="120">
           </div>
-
           <div class="setting-item compact" id="settingTtmPickupAutoRow">
-            <div>
-              <div class="setting-label">Принять в работу</div>
-              <div class="setting-description">Только задание «Ожидание АГО»</div>
+            <div class="setting-name">
+              <span class="setting-label">Принять в работу</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Только задание «Ожидание АГО»: комментарий, результат «Прервать дозвон» и «Выполнить и принять»">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingTtmPickupAuto" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
-
           <div class="setting-item compact" id="settingTtmPickupTextRow">
-            <div>
-              <div class="setting-label">Текст комментария</div>
-              <div class="setting-description">Пишется в пустой комментарий</div>
+            <div class="setting-name">
+              <span class="setting-label">Текст комментария</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Пишется в пустой комментарий">?</button>
             </div>
             <input type="text" id="settingTtmPickupCommentText" class="ttm-text-input" value="Принята в работу" maxlength="500">
           </div>
         </div>
       </div>
 
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Тёмная тема Argus</div>
-          <div class="setting-description">Тёмный интерфейс в системе Argus</div>
+      <div class="layout-section">
+        <button type="button" class="layout-more-btn section-toggle" data-section="epd" data-label="ЕПД и Grafana">ЕПД и Grafana ▼</button>
+        <div class="layout-advanced" data-section-panel="epd">
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Подсказка по MAC</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="При наведении на MAC-адрес показывает производителя и дату регистрации">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingEpdMacYear" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Модель коммутатора</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Клик по модели в техническом учёте открывает статью в ЕБЗ">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingEpdSwitchModel" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Grafana → SSH</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Делает IP-адрес кликабельным для перехода на SSH">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingGrafanaSSH" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
         </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingArgusDarkTheme">
-          <span class="toggle-slider"></span>
-        </label>
       </div>
 
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Тёмная тема Axiros</div>
-          <div class="setting-description">Тёмный интерфейс в системе Axiros</div>
+      <div class="layout-section">
+        <button type="button" class="layout-more-btn section-toggle" data-section="themes" data-label="Темы систем">Темы систем ▼</button>
+        <div class="layout-advanced" data-section-panel="themes">
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Тёмная тема Argus</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Тёмный интерфейс в системе Argus">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingArgusDarkTheme">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Тёмная тема Axiros</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Тёмный интерфейс в системе Axiros">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingAxirosDarkTheme">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact" id="systemsPaletteSettingRow">
+            <div class="setting-name">
+              <span class="setting-label">Цвет тёмной темы</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Оттенок тёмной темы для Argus и Axiros">?</button>
+            </div>
+            <select class="setting-select" id="settingSystemsDarkPalette" disabled>
+              <option value="slate">Тёмно-серый</option>
+              <option value="black">Чёрный</option>
+              <option value="navy">Тёмно-синий</option>
+            </select>
+          </div>
         </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingAxirosDarkTheme">
-          <span class="toggle-slider"></span>
-        </label>
       </div>
 
-      <div class="setting-item" id="systemsPaletteSettingRow">
-        <div>
-          <div class="setting-label">Цвет тёмной темы</div>
-          <div class="setting-description">Оттенок тёмной темы для Argus и Axiros</div>
+      <div class="layout-section">
+        <button type="button" class="layout-more-btn section-toggle" data-section="common" data-label="Общее">Общее ▼</button>
+        <div class="layout-advanced" data-section-panel="common">
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Вкладка справа от текущей</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Переходы в TTM, Onyma, SIPAL, SSH и другие системы открываются сразу справа от активной вкладки">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingOpenTabAdjacent">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Анонимная статистика</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Помогает понять, какие функции полезны. Никаких личных данных не собирается">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingAnalytics" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
         </div>
-        <select class="setting-select" id="settingSystemsDarkPalette" disabled>
-          <option value="slate">Тёмно-серый</option>
-          <option value="black">Чёрный</option>
-          <option value="navy">Тёмно-синий</option>
-        </select>
-      </div>
-    </div>
-    
-    <div class="settings-section">
-      <div class="settings-title">
-        <img class="section-icon" data-icon="clipboard" src="" alt="">
-        Конфиденциальность
-      </div>
-
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Анонимная статистика</div>
-          <div class="setting-description">Помогает понять, какие функции полезны. Никаких личных данных не собирается</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingAnalytics" checked>
-          <span class="toggle-slider"></span>
-        </label>
       </div>
     </div>
 
@@ -2144,9 +2219,9 @@
           </div>
 
           <div class="setting-item compact">
-            <div>
-              <div class="setting-label">Один размер для всех вкладок</div>
-              <div class="setting-description">Изменение размера применяется ко всем вкладкам</div>
+            <div class="setting-name">
+              <span class="setting-label">Один размер для всех вкладок</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Изменение размера применяется ко всем вкладкам">?</button>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingPopupUnifiedTabSize">
@@ -2155,9 +2230,9 @@
           </div>
 
           <div class="layout-preset-row">
-            <div>
-              <div class="setting-label">Порядок шаблонов</div>
-              <div class="setting-description">Способ изменения порядка на вкладке «Шаблоны»</div>
+            <div class="setting-name">
+              <span class="setting-label">Порядок шаблонов</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Способ изменения порядка на вкладке «Шаблоны»">?</button>
             </div>
             <select class="setting-select" id="settingTemplateReorderMode">
               <option value="buttons">Кнопки ▲/▼</option>
@@ -2228,11 +2303,22 @@
       <div class="settings-title">Обратная связь</div>
       <button type="button" id="openFeedbackBtn" class="layout-more-btn">Оставить отзыв или предложение</button>
     </div>
+
+    <div class="settings-section">
+      <div class="settings-title">Полезные ссылки</div>
+      <button type="button" class="useful-link" id="linkRdpKeepAwake">RdpKeepAwake</button>
+      <p class="useful-help" id="rdpKeepAwakeStatus" hidden></p>
+      <button type="button" id="toggleRdpKeepAwake" class="layout-more-btn">Что это ▼</button>
+      <div id="rdpKeepAwakeHelp" class="layout-advanced">
+        <p class="useful-help">Удалёнка не запрашивает пароль при простое. Нажми кнопку выше: файл скачается сам, сайт Диска не откроется. Открой его уже внутри удалёнки и запусти install.cmd. Права администратора не нужны. Программа встанет в автозапуск и снова включится после выключения компьютера. Убрать можно через uninstall.cmd в той же папке.</p>
+      </div>
+    </div>
     </div>
   </div>
   </div>
 
   <div id="popupResizeHandle" class="popup-resize-handle" title="Потяните для изменения размера"></div>
+  <div id="settingHelpTip" class="setting-help-tip" hidden></div>
   </div>
 
   <!-- Модальное окно обратной связи -->

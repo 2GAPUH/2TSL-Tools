@@ -269,6 +269,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === 'downloadKeepAwake') {
+    downloadKeepAwakeFile().then((result) => {
+      sendResponse(result);
+    });
+    return true;
+  }
+
   if (request.action === 'addReminder') {
     addReminder(request.data).then(() => {
       sendResponse({ success: true });

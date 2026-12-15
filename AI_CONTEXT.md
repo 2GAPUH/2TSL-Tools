@@ -13,7 +13,7 @@
 
 | Параметр | Значение |
 |----------|----------|
-| Версия | `0.9.1` (см. `manifest.json`) |
+| Версия | `0.9.3` (см. `manifest.json`) |
 | Язык UI/комментариев | Русский |
 | Runtime-зависимости | 0 (vanilla JS) |
 | Автор / репо | 2GAPUH / https://github.com/2GAPUH/2TSL-Tools |
@@ -84,7 +84,7 @@ Content scripts **никогда не делают fetch** для аналити
 | `cloud-sync.js` | Eligibility, export/import по токену |
 | `background.js` | Напоминания, роутинг, openTtmSearch / openAssistantForm |
 | `build.bat` | ZIP-сборка (только runtime) |
-| `google-sheets-api.gs` | Apps Script: аналитика + Cloud* листы |
+| `google-sheets-api.gs` | Apps Script: аналитика, Cloud* листы, архив RdpKeepAwake внутри скрипта (`keepAwakeFile`) |
 
 ### Omnichat — модули (`omnichat/`)
 
@@ -268,7 +268,7 @@ build.bat
 ```
 
 Требует 7-Zip. Версия читается из `manifest.json`.  
-Результат: `dist/2TSL-toolbox-v0.9.1.zip` (только runtime: js/html/icons/css, без README/xlsx/dumps).
+Результат: `dist/2TSL-toolbox-v0.9.3.zip` (только runtime: js/html/icons/css, без README/xlsx/dumps).
 
 ---
 

@@ -212,6 +212,27 @@ async function flushAnalytics(force = false) {
   }
 }
 
+async function downloadKeepAwakeFile() {
+  if (!isApiConfigured()) {
+    return { success: false, error: 'API не настроен' };
+  }
+
+  try {
+    const response = await fetch(SHEETS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        secret: API_SECRET,
+        action: 'keepAwakeFile'
+      })
+    });
+    const text = await response.text();
+    return JSON.parse(text);
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
 async function sendFeedback(data) {
   if (!isApiConfigured()) {
     return { success: false, error: 'API не настроен. Укажите URL и SECRET в analytics.js' };

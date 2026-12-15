@@ -183,8 +183,6 @@ const settingTtmAgoDelayRow = document.getElementById('settingTtmAgoDelayRow');
 const settingTtmPickupAuto = document.getElementById('settingTtmPickupAuto');
 const settingTtmPickupCommentText = document.getElementById('settingTtmPickupCommentText');
 const settingTtmPickupTextRow = document.getElementById('settingTtmPickupTextRow');
-const toggleTtmSettingsBtn = document.getElementById('toggleTtmSettings');
-const ttmSettingsPanel = document.getElementById('ttmSettingsPanel');
 const settingDarkMode = document.getElementById('settingDarkMode');
 const settingArgusDarkTheme = document.getElementById('settingArgusDarkTheme');
 const settingAxirosDarkTheme = document.getElementById('settingAxirosDarkTheme');
@@ -819,7 +817,7 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 // ==================== ЗАГРУЗКА ДАННЫХ ====================
 function loadAllData() {
-  chrome.storage.local.get(['templates', 'groups', 'settings', 'savedFormData', 'lastActiveTab', 'currentWorkingDate', 'requestsByDate', 'reminders', 'popupTtmSectionOpen'], (result) => {
+  chrome.storage.local.get(['templates', 'groups', 'settings', 'savedFormData', 'lastActiveTab', 'currentWorkingDate', 'requestsByDate', 'reminders', 'popupTtmSectionOpen', 'popupSectionsOpen'], (result) => {
     templates = result.templates || [];
     groups = result.groups || [];
     settings = result.settings || {
@@ -895,7 +893,7 @@ function loadAllData() {
     renderTemplateGroupSelect();
     renderGroupsList();
     applySettings();
-    applyTtmSectionOpen(result.popupTtmSectionOpen === true);
+    applySavedSections(result.popupSectionsOpen, result.popupTtmSectionOpen === true);
     applyPopupLayout();
     syncLayoutControlsToUI();
     updateTicketsUI(activeWorkingDate, allData[activeWorkingDate]);
@@ -1143,47 +1141,94 @@ if (settingTtmPickupCommentText) {
     trackEvent('settings_change_ttmPickupCommentText');
   });
 }
-if (toggleTtmSettingsBtn) {
-  toggleTtmSettingsBtn.addEventListener('click', () => {
-    const isOpen = !(ttmSettingsPanel && ttmSettingsPanel.classList.contains('open'));
-    applyTtmSectionOpen(isOpen);
-    chrome.storage.local.set({ popupTtmSectionOpen: isOpen });
+const SETTING_SECTIONS = ['omnichat', 'ttm', 'epd', 'themes', 'common'];
+
+function applySectionOpen(name, isOpen) {
+  const btn = document.querySelector(`.section-toggle[data-section="${name}"]`);
+  const panel = document.querySelector(`[data-section-panel="${name}"]`);
+  if (!btn || !panel) return;
+  panel.classList.toggle('open', !!isOpen);
+  const label = btn.dataset.label || '';
+  btn.textContent = isOpen ? `${label} ▲` : `${label} ▼`;
+}
+
+function applySavedSections(stored, legacyTtmOpen) {
+  const open = stored && typeof stored === 'object' ? stored : {};
+  SETTING_SECTIONS.forEach((name) => {
+    let isOpen = open[name] === true;
+    if (name === 'ttm' && open.ttm === undefined && legacyTtmOpen) isOpen = true;
+    applySectionOpen(name, isOpen);
   });
 }
+
+document.querySelectorAll('.section-toggle').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const name = btn.dataset.section;
+    const panel = document.querySelector(`[data-section-panel="${name}"]`);
+    const isOpen = !(panel && panel.classList.contains('open'));
+    applySectionOpen(name, isOpen);
+    chrome.storage.local.get('popupSectionsOpen', (res) => {
+      const next = res.popupSectionsOpen && typeof res.popupSectionsOpen === 'object' ? { ...res.popupSectionsOpen } : {};
+      next[name] = isOpen;
+      chrome.storage.local.set({ popupSectionsOpen: next });
+    });
+  });
+});
+
 bindSettingToggle(settingDarkMode, 'darkMode');
 
-function applyTtmSectionOpen(isOpen) {
-  if (!ttmSettingsPanel || !toggleTtmSettingsBtn) return;
-  ttmSettingsPanel.classList.toggle('open', !!isOpen);
-  toggleTtmSettingsBtn.textContent = isOpen ? 'Настройки TTM ▲' : 'Настройки TTM ▼';
+function setDependentRow(row, input, visible) {
+  if (row) row.hidden = !visible;
+  if (input) input.disabled = !visible;
 }
 
 function updateAgoTimeDependentToggles() {
-  const timeOn = settings.ttmAgoAutoTime !== false;
-  if (settingTtmAgoDelay) settingTtmAgoDelay.disabled = !timeOn;
-  if (settingTtmAgoDelayRow) settingTtmAgoDelayRow.style.opacity = timeOn ? '' : '0.55';
+  setDependentRow(settingTtmAgoDelayRow, settingTtmAgoDelay, settings.ttmAgoAutoTime !== false);
 }
 
 function updatePickupDependentToggles() {
-  const pickupOn = settings.ttmPickupAuto !== false;
-  if (settingTtmPickupCommentText) settingTtmPickupCommentText.disabled = !pickupOn;
-  if (settingTtmPickupTextRow) settingTtmPickupTextRow.style.opacity = pickupOn ? '' : '0.55';
+  setDependentRow(settingTtmPickupTextRow, settingTtmPickupCommentText, settings.ttmPickupAuto !== false);
 }
 
-/** Автозаполнение и шаблоны доступны только при включённом конструкторе */
+/** Автозаполнение и шаблоны видны только при включённом конструкторе */
 function updateCommentBuilderDependentToggles() {
   const builderOn = settings.ttmCommentBuilder !== false;
-  [
-    [settingTTMCommentBuilderAutofill, settingTTMCommentBuilderAutofillRow],
-    [settingTTMCommentBuilderSnippets, settingTTMCommentBuilderSnippetsRow]
-  ].forEach(([input, row]) => {
-    if (input) input.disabled = !builderOn;
-    if (row) {
-      row.style.opacity = builderOn ? '' : '0.55';
-      row.style.pointerEvents = builderOn ? '' : 'none';
-    }
-  });
+  setDependentRow(settingTTMCommentBuilderAutofillRow, settingTTMCommentBuilderAutofill, builderOn);
+  setDependentRow(settingTTMCommentBuilderSnippetsRow, settingTTMCommentBuilderSnippets, builderOn);
 }
+
+const settingHelpTip = document.getElementById('settingHelpTip');
+
+function hideSettingHelp() {
+  if (settingHelpTip) settingHelpTip.hidden = true;
+}
+
+function showSettingHelp(btn) {
+  if (!settingHelpTip) return;
+  settingHelpTip.textContent = btn.getAttribute('data-help') || '';
+  settingHelpTip.hidden = false;
+  const rect = btn.getBoundingClientRect();
+  const margin = 8;
+  let left = rect.left;
+  const width = settingHelpTip.offsetWidth;
+  if (left + width > window.innerWidth - margin) left = window.innerWidth - margin - width;
+  if (left < margin) left = margin;
+  let top = rect.bottom + 6;
+  const height = settingHelpTip.offsetHeight;
+  if (top + height > window.innerHeight - margin) top = Math.max(margin, rect.top - height - 6);
+  settingHelpTip.style.left = `${left}px`;
+  settingHelpTip.style.top = `${top}px`;
+}
+
+document.querySelectorAll('.setting-help').forEach((btn) => {
+  btn.addEventListener('mouseenter', () => showSettingHelp(btn));
+  btn.addEventListener('focus', () => showSettingHelp(btn));
+  btn.addEventListener('mouseleave', hideSettingHelp);
+  btn.addEventListener('blur', hideSettingHelp);
+});
+document.querySelectorAll('.tab-scroll').forEach((el) => {
+  el.addEventListener('scroll', hideSettingHelp);
+});
 function normalizeSystemsPalette(value) {
   if (value === 'black' || value === 'navy' || value === 'slate') return value;
   return 'slate';
@@ -1602,6 +1647,58 @@ function toggleAssistantStats() {
 }
 
 toggleAssistantStatsBtn?.addEventListener('click', toggleAssistantStats);
+
+const linkRdpKeepAwake = document.getElementById('linkRdpKeepAwake');
+const rdpKeepAwakeStatus = document.getElementById('rdpKeepAwakeStatus');
+const toggleRdpKeepAwakeBtn = document.getElementById('toggleRdpKeepAwake');
+const rdpKeepAwakeHelpEl = document.getElementById('rdpKeepAwakeHelp');
+
+function base64ToBlob(data, mime) {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime || 'application/octet-stream' });
+}
+
+function saveDownloadedFile(name, mime, data) {
+  const url = URL.createObjectURL(base64ToBlob(data, mime));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name || 'RdpKeepAwake';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+linkRdpKeepAwake?.addEventListener('click', async () => {
+  if (!rdpKeepAwakeStatus || linkRdpKeepAwake.disabled) return;
+  linkRdpKeepAwake.disabled = true;
+  rdpKeepAwakeStatus.hidden = false;
+  rdpKeepAwakeStatus.textContent = 'Скачиваю…';
+  try {
+    const result = await chrome.runtime.sendMessage({ action: 'downloadKeepAwake' });
+    if (!result?.success || !result.data) {
+      const raw = result?.error || '';
+      rdpKeepAwakeStatus.textContent = raw === 'Unknown action'
+        ? 'Скрипт статистики ещё старый. В Apps Script нужно развернуть новую версию.'
+        : (/DriveApp|разрешени/i.test(raw)
+          ? 'Скрипту нужен доступ к Диску. В редакторе один раз запусти authorizeKeepAwakeFile и разреши доступ, затем разверни новую версию.'
+          : (raw || 'Не удалось скачать'));
+      return;
+    }
+    saveDownloadedFile(result.name, result.mime, result.data);
+    rdpKeepAwakeStatus.textContent = 'Файл скачан';
+  } catch (error) {
+    rdpKeepAwakeStatus.textContent = 'Не удалось скачать';
+  } finally {
+    linkRdpKeepAwake.disabled = false;
+  }
+});
+
+toggleRdpKeepAwakeBtn?.addEventListener('click', () => {
+  if (!rdpKeepAwakeHelpEl || !toggleRdpKeepAwakeBtn) return;
+  const isOpen = rdpKeepAwakeHelpEl.classList.toggle('open');
+  toggleRdpKeepAwakeBtn.textContent = isOpen ? 'Что это ▲' : 'Что это ▼';
+});
 assistantStatsRange?.addEventListener('change', () => loadAssistantStats());
 
 chrome.storage.onChanged.addListener((changes, area) => {
