@@ -32,14 +32,18 @@ function safelyExecute(callback, errorMsg = 'Ошибка') {
 // ==================== АВТОПОИСК ИЗ OMNICHAT ====================
 // Важно: один submit на одну целевую вкладку.
 // Раньше: submit + click + 3×Enter и поиск во ВСЕХ открытых TTM → антиспам TTM.
+// С обновления НТТМ поле не в шапке: его надо открыть кнопкой меню, и только один раз,
+// иначе повторный клик закрывает окно.
 const TTM_SEARCH_TTL_MS = 20000;
 const TTM_SEARCH_RETRY_MS = 700;
 const TTM_SEARCH_SUBMIT_DELAY_MS = 350;
+const TTM_SEARCH_CLOSE_DELAY_MS = 700;
 let ttmAutoSearchDone = false;
 let ttmAutoSearchInProgress = false;
 let ttmAutoSearchObserver = null;
 let ttmAutoSearchTimer = null;
 let ttmAutoSearchStopTimer = null;
+let ttmQuickSearchOpenRequested = false;
 let myTtmTabId = null;
 let myTtmTabIdPromise = null;
 
@@ -67,7 +71,10 @@ function getMyTtmTabId() {
 }
 
 function findTtmSearchInput() {
-  return document.querySelector('app-ticket-global-search input[data-qa-id="ticket-global-search-input"]')
+  return document.querySelector('ttm-ticket-quick-search input[data-qa-id="ttm-quick-search-compact-quick-search-input"]')
+    || document.querySelector('[data-qa-id="ttm-quick-search-compact-quick-search-input"]')
+    || document.querySelector('ttm-ticket-quick-search input[formcontrolname="quickSearchValue"]')
+    || document.querySelector('app-ticket-global-search input[data-qa-id="ticket-global-search-input"]')
     || document.querySelector('[data-qa-id="ticket-global-search-input"]')
     || document.querySelector('app-ticket-global-search #searchField')
     || document.querySelector('#searchField')
@@ -75,6 +82,19 @@ function findTtmSearchInput() {
     || document.querySelector('input[formcontrolname="searchInputControl"]')
     || document.querySelector('app-ticket-global-search input.mat-input-element')
     || document.querySelector('input[placeholder*="быстрый поиск" i]');
+}
+
+function findTtmQuickSearchOpener() {
+  return document.querySelector('[data-qa-id="main-menu-item-quick-search"]');
+}
+
+function ensureTtmQuickSearchOpen() {
+  if (ttmQuickSearchOpenRequested || findTtmSearchInput()) return;
+  const opener = findTtmQuickSearchOpener();
+  if (!opener) return;
+  ttmQuickSearchOpenRequested = true;
+  opener.click();
+  console.log('[TTM] Открываю быстрый поиск');
 }
 
 function setNativeInputValue(input, value) {
@@ -92,6 +112,13 @@ function setNativeInputValue(input, value) {
   }
 }
 
+function closeTtmQuickSearch() {
+  const closeButton = document.querySelector('[data-qa-id="ttm-quick-search-compact-close-button"]');
+  if (!closeButton) return;
+  closeButton.click();
+  console.log('[TTM] Закрываю быстрый поиск');
+}
+
 function runTtmSearch(searchInput, searchValue) {
   setNativeInputValue(searchInput, searchValue);
 
@@ -100,8 +127,10 @@ function runTtmSearch(searchInput, searchValue) {
 
     // Ровно один способ отправки: кнопка поиска, иначе один Enter (keydown)
     const searchForm = searchInput.closest('form')
+      || searchInput.closest('ttm-ticket-quick-search')?.querySelector('form')
       || searchInput.closest('app-ticket-global-search')?.querySelector('form');
-    const searchButton = document.querySelector('[data-qa-id="ticket-global-search-input-icon"]')?.closest('button')
+    const searchButton = searchForm?.querySelector('button.search-button[type="submit"]')
+      || document.querySelector('[data-qa-id="ticket-global-search-input-icon"]')?.closest('button')
       || searchForm?.querySelector('button[type="submit"]')
       || searchInput.closest('mat-form-field')?.querySelector('button.mat-focus-indicator')
       || searchInput.closest('mat-form-field')?.querySelector('button');
@@ -109,18 +138,21 @@ function runTtmSearch(searchInput, searchValue) {
     if (searchButton) {
       searchButton.click();
       console.log('[TTM] Поиск (кнопка):', searchValue);
-      return;
+    } else {
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true
+      }));
+      console.log('[TTM] Поиск (Enter):', searchValue);
     }
 
-    searchInput.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Enter',
-      code: 'Enter',
-      keyCode: 13,
-      which: 13,
-      bubbles: true,
-      cancelable: true
-    }));
-    console.log('[TTM] Поиск (Enter):', searchValue);
+    // Окно живёт отдельно от формы. Закрываем после submit, чтобы поиск успел уйти.
+    // На старой шапке кнопки нет.
+    setTimeout(closeTtmQuickSearch, TTM_SEARCH_CLOSE_DELAY_MS);
   }, TTM_SEARCH_SUBMIT_DELAY_MS);
 }
 
@@ -179,7 +211,9 @@ function fillSearchAndExecute() {
 
       const searchInput = findTtmSearchInput();
       if (!searchInput) {
-        // Поле ещё не в DOM — ждём retry/observer, данные не удаляем
+        // Новая НТТМ: поле появляется только после одного клика по меню.
+        // Старая: поле ещё не в DOM. Данные не удаляем, ждём retry/observer.
+        ensureTtmQuickSearchOpen();
         return;
       }
 
@@ -224,7 +258,8 @@ function initAutoSearch() {
         if (ttmAutoSearchDone) return;
         if (observerDebounce) clearTimeout(observerDebounce);
         observerDebounce = setTimeout(() => {
-          if (!ttmAutoSearchDone && findTtmSearchInput()) {
+          if (ttmAutoSearchDone) return;
+          if (findTtmSearchInput() || (!ttmQuickSearchOpenRequested && findTtmQuickSearchOpener())) {
             fillSearchAndExecute();
           }
         }, 250);

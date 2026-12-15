@@ -13,7 +13,7 @@
 
 | Параметр | Значение |
 |----------|----------|
-| Версия | `0.9.0` (см. `manifest.json`) |
+| Версия | `0.9.1` (см. `manifest.json`) |
 | Язык UI/комментариев | Русский |
 | Runtime-зависимости | 0 (vanilla JS) |
 | Автор / репо | 2GAPUH / https://github.com/2GAPUH/2TSL-Tools |
@@ -216,13 +216,14 @@ Content scripts **никогда не делают fetch** для аналити
 | `volgaHelpQuickSnippets` | comment-builder | comment-builder | быстрые фразы: `{ issue:[{id,text}], … }` |
 | `assistantFormSubmits` | content-form | popup | успешные отправки формы: массив меток времени, 90 дней, без номера заявки и ФИО |
 
-### Omnichat → TTM (автопоиск) — правила v0.7.7
+### Omnichat → TTM (автопоиск)
 
 1. Omnichat шлёт `openTtmSearch` (не пишет storage сам).
 2. Background: `tabs.create` → `ttmSearchData` с `targetTabId`.
-3. Только вкладка с совпадающим `tabId` ждёт поле поиска и делает **один** submit (кнопка **или** Enter).
-4. Не слать submit + click + 3×Enter — антиспам TTM.
-5. Не перезапускать автопоиск на SPA-смене URL после первого поиска.
+3. Только вкладка с совпадающим `tabId` делает **один** submit (кнопка **или** Enter).
+4. Новая НТТМ: поля в шапке нет. Один клик `[data-qa-id="main-menu-item-quick-search"]` открывает окно, дальше инпут `ttm-quick-search-compact-quick-search-input` и лупа `button.search-button`. Повторный клик по меню закрывает окно, поэтому его не повторяем. После submit окно закрывается кнопкой `ttm-quick-search-compact-close-button`. Старые селекторы `app-ticket-global-search` остаются запасным путём.
+5. Не слать submit + click + 3×Enter — антиспам TTM.
+6. Не перезапускать автопоиск на SPA-смене URL после первого поиска.
 
 ### TTM → Форма ассистента
 
@@ -262,7 +263,7 @@ build.bat
 ```
 
 Требует 7-Zip. Версия читается из `manifest.json`.  
-Результат: `dist/2TSL-toolbox-v0.9.0.zip` (только runtime: js/html/icons/css, без README/xlsx/dumps).
+Результат: `dist/2TSL-toolbox-v0.9.1.zip` (только runtime: js/html/icons/css, без README/xlsx/dumps).
 
 ---
 
@@ -287,7 +288,7 @@ python scripts/build_analytics_dashboard.py
 | Картинка в шаблоне | `popup.html` / `popup.js` (форма и список), `omnichat/draft-insert.js` (вложение), `omnichat/templates-modal.js` (значок и просмотр), `popup-import-export.js` (только файл) |
 | Кнопка вверх по «Обращение создано» | `omnichat/scroll-appeals.js` + `omnichatScrollToAppeal` |
 | Omnichat → TTM ссылки | `omnichat/ttm-links.js` + `openTtmSearch` в background |
-| Автопоиск TTM / антиспам | `content-ttm.js` (`runTtmSearch`, `initAutoSearch`) |
+| Автопоиск TTM / антиспам | `content-ttm.js` (`findTtmSearchInput`, `ensureTtmQuickSearchOpen`, `runTtmSearch`) |
 | Форма ассистента | `content-form.js` + `content-form-hook.js` + `openAssistantForm` в background. Успешная отправка → `assistantFormSubmits`, график в настройках popup |
 | Новое событие аналитики | `trackEvent()` + при необходимости Apps Script |
 | Новый переключатель | popup.html, popup.js settings, content script guard |
