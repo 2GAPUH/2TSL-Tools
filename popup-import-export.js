@@ -8,7 +8,9 @@ const IE_MAX_IMAGE_CHARS = 550000;
 
 const IE_SETTINGS_KEYS = [
   'omnichatTemplates', 'omnichatTTMLinks', 'omnichatScrollToAppeal', 'ttmButton', 'accountingPanel',
-  'grafanaSSH', 'epdMacYear', 'epdSwitchModel', 'reminder', 'ttmOnyma', 'ttmSipal', 'darkMode',
+  'grafanaSSH', 'epdMacYear', 'epdSwitchModel', 'reminder', 'ttmOnyma', 'ttmSipal',
+  'ttmAgoTags', 'ttmAgoAutoTime', 'ttmAgoDelayMinutes',
+  'ttmPickupAuto', 'ttmPickupCommentText', 'darkMode',
   'argusDarkTheme', 'axirosDarkTheme', 'systemsDarkPalette',
   'popupLayoutScale', 'popupTabSizes', 'popupUnifiedTabSize'
 ];
@@ -25,6 +27,11 @@ const IE_SETTINGS_LABELS = {
   reminder: 'Напоминалка',
   ttmOnyma: 'Переход TTM → Onyma',
   ttmSipal: 'Переход TTM → SIPAL',
+  ttmAgoTags: 'Теги дозвона АГО',
+  ttmAgoAutoTime: 'Ставить время дозвона',
+  ttmAgoDelayMinutes: 'Отложить дозвон, минут',
+  ttmPickupAuto: 'Принять в работу: комментарий и выполнить',
+  ttmPickupCommentText: 'Текст при принятии в работу',
   darkMode: 'Тёмная тема popup',
   argusDarkTheme: 'Тёмная тема Argus',
   axirosDarkTheme: 'Тёмная тема Axiros',

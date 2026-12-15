@@ -100,6 +100,11 @@ let settings = {
   ttmCommentBuilder: true,
   ttmCommentBuilderAutofill: true,
   ttmCommentBuilderSnippets: true,
+  ttmAgoTags: true,
+  ttmAgoAutoTime: true,
+  ttmAgoDelayMinutes: 120,
+  ttmPickupAuto: true,
+  ttmPickupCommentText: 'Принята в работу',
   omnichatTTMLinks: true,
   omnichatScrollToAppeal: true,
   openTabAdjacent: false,
@@ -171,6 +176,15 @@ const settingTTMCommentBuilderAutofill = document.getElementById('settingTTMComm
 const settingTTMCommentBuilderAutofillRow = document.getElementById('settingTTMCommentBuilderAutofillRow');
 const settingTTMCommentBuilderSnippets = document.getElementById('settingTTMCommentBuilderSnippets');
 const settingTTMCommentBuilderSnippetsRow = document.getElementById('settingTTMCommentBuilderSnippetsRow');
+const settingTtmAgoTags = document.getElementById('settingTtmAgoTags');
+const settingTtmAgoAutoTime = document.getElementById('settingTtmAgoAutoTime');
+const settingTtmAgoDelay = document.getElementById('settingTtmAgoDelayMinutes');
+const settingTtmAgoDelayRow = document.getElementById('settingTtmAgoDelayRow');
+const settingTtmPickupAuto = document.getElementById('settingTtmPickupAuto');
+const settingTtmPickupCommentText = document.getElementById('settingTtmPickupCommentText');
+const settingTtmPickupTextRow = document.getElementById('settingTtmPickupTextRow');
+const toggleTtmSettingsBtn = document.getElementById('toggleTtmSettings');
+const ttmSettingsPanel = document.getElementById('ttmSettingsPanel');
 const settingDarkMode = document.getElementById('settingDarkMode');
 const settingArgusDarkTheme = document.getElementById('settingArgusDarkTheme');
 const settingAxirosDarkTheme = document.getElementById('settingAxirosDarkTheme');
@@ -805,7 +819,7 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 // ==================== ЗАГРУЗКА ДАННЫХ ====================
 function loadAllData() {
-  chrome.storage.local.get(['templates', 'groups', 'settings', 'savedFormData', 'lastActiveTab', 'currentWorkingDate', 'requestsByDate', 'reminders'], (result) => {
+  chrome.storage.local.get(['templates', 'groups', 'settings', 'savedFormData', 'lastActiveTab', 'currentWorkingDate', 'requestsByDate', 'reminders', 'popupTtmSectionOpen'], (result) => {
     templates = result.templates || [];
     groups = result.groups || [];
     settings = result.settings || {
@@ -833,6 +847,11 @@ function loadAllData() {
     if (settings.epdSwitchModel === undefined) settings.epdSwitchModel = true;
     if (settings.ttmCommentBuilderAutofill === undefined) settings.ttmCommentBuilderAutofill = true;
     if (settings.ttmCommentBuilderSnippets === undefined) settings.ttmCommentBuilderSnippets = true;
+    if (settings.ttmAgoTags === undefined) settings.ttmAgoTags = true;
+    if (settings.ttmAgoAutoTime === undefined) settings.ttmAgoAutoTime = true;
+    if (settings.ttmAgoDelayMinutes === undefined) settings.ttmAgoDelayMinutes = 120;
+    if (settings.ttmPickupAuto === undefined) settings.ttmPickupAuto = true;
+    if (settings.ttmPickupCommentText === undefined) settings.ttmPickupCommentText = 'Принята в работу';
     const hadLegacyPalette = !settings.systemsDarkPalette && !!settings.argusDarkPalette;
     migrateSystemsDarkPalette();
     if (hadLegacyPalette) {
@@ -876,6 +895,7 @@ function loadAllData() {
     renderTemplateGroupSelect();
     renderGroupsList();
     applySettings();
+    applyTtmSectionOpen(result.popupTtmSectionOpen === true);
     applyPopupLayout();
     syncLayoutControlsToUI();
     updateTicketsUI(activeWorkingDate, allData[activeWorkingDate]);
@@ -985,7 +1005,21 @@ function applySettings() {
   if (settingTTMCommentBuilderSnippets) {
     settingTTMCommentBuilderSnippets.checked = settings.ttmCommentBuilderSnippets !== false;
   }
+  if (settingTtmAgoTags) settingTtmAgoTags.checked = settings.ttmAgoTags !== false;
+  if (settingTtmAgoAutoTime) settingTtmAgoAutoTime.checked = settings.ttmAgoAutoTime !== false;
+  if (settingTtmAgoDelay) {
+    const delay = parseInt(settings.ttmAgoDelayMinutes, 10);
+    settingTtmAgoDelay.value = String(Number.isFinite(delay) && delay > 0 ? delay : 120);
+  }
+  if (settingTtmPickupAuto) settingTtmPickupAuto.checked = settings.ttmPickupAuto !== false;
+  if (settingTtmPickupCommentText) {
+    settingTtmPickupCommentText.value = typeof settings.ttmPickupCommentText === 'string'
+      ? settings.ttmPickupCommentText
+      : 'Принята в работу';
+  }
   updateCommentBuilderDependentToggles();
+  updateAgoTimeDependentToggles();
+  updatePickupDependentToggles();
   settingDarkMode.checked = settings.darkMode;
   if (settingArgusDarkTheme) settingArgusDarkTheme.checked = settings.argusDarkTheme === true;
   if (settingAxirosDarkTheme) settingAxirosDarkTheme.checked = settings.axirosDarkTheme === true;
@@ -1078,7 +1112,63 @@ if (settingTTMCommentBuilder) {
     updateCommentBuilderDependentToggles();
   });
 }
+if (settingTtmAgoTags) bindSettingToggle(settingTtmAgoTags, 'ttmAgoTags');
+if (settingTtmAgoAutoTime) {
+  bindSettingToggle(settingTtmAgoAutoTime, 'ttmAgoAutoTime');
+  settingTtmAgoAutoTime.addEventListener('change', () => {
+    updateAgoTimeDependentToggles();
+  });
+}
+if (settingTtmAgoDelay) {
+  settingTtmAgoDelay.addEventListener('change', () => {
+    let minutes = parseInt(settingTtmAgoDelay.value, 10);
+    if (!Number.isFinite(minutes) || minutes < 1) minutes = 120;
+    if (minutes > 1440) minutes = 1440;
+    settingTtmAgoDelay.value = String(minutes);
+    settings.ttmAgoDelayMinutes = minutes;
+    saveSettings();
+    trackEvent('settings_change_ttmAgoDelayMinutes');
+  });
+}
+if (settingTtmPickupAuto) {
+  bindSettingToggle(settingTtmPickupAuto, 'ttmPickupAuto');
+  settingTtmPickupAuto.addEventListener('change', () => {
+    updatePickupDependentToggles();
+  });
+}
+if (settingTtmPickupCommentText) {
+  settingTtmPickupCommentText.addEventListener('change', () => {
+    settings.ttmPickupCommentText = settingTtmPickupCommentText.value;
+    saveSettings();
+    trackEvent('settings_change_ttmPickupCommentText');
+  });
+}
+if (toggleTtmSettingsBtn) {
+  toggleTtmSettingsBtn.addEventListener('click', () => {
+    const isOpen = !(ttmSettingsPanel && ttmSettingsPanel.classList.contains('open'));
+    applyTtmSectionOpen(isOpen);
+    chrome.storage.local.set({ popupTtmSectionOpen: isOpen });
+  });
+}
 bindSettingToggle(settingDarkMode, 'darkMode');
+
+function applyTtmSectionOpen(isOpen) {
+  if (!ttmSettingsPanel || !toggleTtmSettingsBtn) return;
+  ttmSettingsPanel.classList.toggle('open', !!isOpen);
+  toggleTtmSettingsBtn.textContent = isOpen ? 'Настройки TTM ▲' : 'Настройки TTM ▼';
+}
+
+function updateAgoTimeDependentToggles() {
+  const timeOn = settings.ttmAgoAutoTime !== false;
+  if (settingTtmAgoDelay) settingTtmAgoDelay.disabled = !timeOn;
+  if (settingTtmAgoDelayRow) settingTtmAgoDelayRow.style.opacity = timeOn ? '' : '0.55';
+}
+
+function updatePickupDependentToggles() {
+  const pickupOn = settings.ttmPickupAuto !== false;
+  if (settingTtmPickupCommentText) settingTtmPickupCommentText.disabled = !pickupOn;
+  if (settingTtmPickupTextRow) settingTtmPickupTextRow.style.opacity = pickupOn ? '' : '0.55';
+}
 
 /** Автозаполнение и шаблоны доступны только при включённом конструкторе */
 function updateCommentBuilderDependentToggles() {

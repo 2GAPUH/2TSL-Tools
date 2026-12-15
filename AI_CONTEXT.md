@@ -130,6 +130,11 @@ Content scripts **никогда не делают fetch** для аналити
   ttmCommentBuilder: true,
   ttmCommentBuilderAutofill: true, // «Контакт для дозвона» из TTM (ЕПД-автозаполнение снято)
   ttmCommentBuilderSnippets: true, // быстрые шаблоны слева от полей volgahelp
+  ttmAgoTags: true,                // «Выполнить» → тег в начало комментария, если результат «Требуется дозвон АГО»
+  ttmAgoAutoTime: true,            // «ЧАТ. Сорвался» / «Неактивчат»: «Позвонить после» на N минут
+  ttmAgoDelayMinutes: 120,
+  ttmPickupAuto: true,             // только «Ожидание АГО»: комментарий и «Выполнить и принять»
+  ttmPickupCommentText: 'Принята в работу',
   darkMode: false,
   argusDarkTheme: false,           // тёмная тема Argus (отдельный переключатель)
   axirosDarkTheme: false,          // тёмная тема Axiros (отдельный переключатель)
@@ -289,6 +294,8 @@ python scripts/build_analytics_dashboard.py
 | Кнопка вверх по «Обращение создано» | `omnichat/scroll-appeals.js` + `omnichatScrollToAppeal` |
 | Omnichat → TTM ссылки | `omnichat/ttm-links.js` + `openTtmSearch` в background |
 | Автопоиск TTM / антиспам | `content-ttm.js` (`findTtmSearchInput`, `ensureTtmQuickSearchOpen`, `runTtmSearch`) |
+| Теги и время дозвона АГО | `content-ttm.js` + `content-ttm-page.js` (мир страницы, `document_start`). Тег на «Выполнить». Время пишется в ngModel контакта без диалога. Angular 14 держит LView по числовому `__ngContext__`, карта ловится через `Map.prototype.set` до старта TTM. Результат читается с `app-rt-mat-select-search` |
+| Принять в работу | `content-ttm.js`: только тип «Ожидание АГО». После `…-pick-up-btn` пишет комментарий, выбирает результат «Прервать дозвон» (дальше диагностика) и жмёт `…-submit-and-assign-btn`. Текст `ttmPickupCommentText`, выключатель `ttmPickupAuto` |
 | Форма ассистента | `content-form.js` + `content-form-hook.js` + `openAssistantForm` в background. Успешная отправка → `assistantFormSubmits`, график в настройках popup |
 | Новое событие аналитики | `trackEvent()` + при необходимости Apps Script |
 | Новый переключатель | popup.html, popup.js settings, content script guard |

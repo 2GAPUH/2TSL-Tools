@@ -8,7 +8,7 @@ const VOLGA_HELP_URL = 'https://volgahelp.ru/tag_api/comments/';
 const COMMENT_BUILDER_POPUP_NAME = 'tsl-comment-builder';
 const DEFAULT_COMMENT_BUILDER_POPUP = { width: 960, height: 900 };
 
-let settings = { omnichatTemplates: true, ttmButton: true, accountingPanel: true, grafanaSSH: true, reminder: true, ttmOnyma: true, ttmSipal: true, ttmCommentBuilder: true, omnichatTTMLinks: true, darkMode: false };
+let settings = { omnichatTemplates: true, ttmButton: true, accountingPanel: true, grafanaSSH: true, reminder: true, ttmOnyma: true, ttmSipal: true, ttmCommentBuilder: true, omnichatTTMLinks: true, ttmAgoTags: true, ttmAgoAutoTime: true, ttmAgoDelayMinutes: 120, ttmPickupAuto: true, ttmPickupCommentText: 'Принята в работу', darkMode: false };
 let isButtonAdded = false;
 let settingsLoaded = false;
 let lastUrl = window.location.href;
@@ -1456,11 +1456,455 @@ history.replaceState = function(...args) {
 window.addEventListener('popstate', checkUrlChange);
 window.addEventListener('hashchange', checkUrlChange);
 
+// ==================== ТЕГИ И ВРЕМЯ ДОЗВОНА АГО ====================
+const AGO_RESULT = 'Требуется дозвон АГО';
+const AGO_TAGS = new Set(['#перезвон', '#недозвон', '#недома', '#неактивчат', '#чатсорв']);
+const AGO_REASON_TAG = {
+  'АГО. Звонок сорвался': '#перезвон',
+  'АГО. Клиент недоступен/НО': '#недозвон',
+  'АГО. Клиент не дома': '#недома',
+  'АГО. ЧАТ. Клиент не дома': '#недома',
+  'АГО. ЧАТ. Неактивчат': '#неактивчат',
+  'АГО. ЧАТ. Сорвался': '#чатсорв'
+};
+const AGO_CHAT_TIME_REASONS = new Set(['АГО. ЧАТ. Сорвался', 'АГО. ЧАТ. Неактивчат']);
+
+const agoReasonSeen = new Map();
+const agoTimeApplied = new Set();
+const agoTimeQueue = new Set();
+let agoTimeRunning = false;
+let agoScanTimer = null;
+let agoExecuteBypass = false;
+
+function agoNorm(text) {
+  return String(text || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function agoSelectText(select) {
+  if (!select) return '';
+  const trigger = select.querySelector('mat-select-trigger');
+  return agoNorm(trigger ? trigger.textContent : select.querySelector('.mat-select-value-text')?.textContent);
+}
+
+function agoTaskPrefix(qa) {
+  const match = String(qa || '').match(/^(ticket-\d+-tasks-\d+-\d+)/);
+  return match ? match[1] : '';
+}
+
+function agoTicketId(qa) {
+  const match = String(qa || '').match(/^(ticket-\d+)/);
+  return match ? match[1] : '';
+}
+
+function agoQa(id) {
+  return document.querySelector(`[data-qa-id="${id}"]`);
+}
+
+function agoDelayMinutes() {
+  const minutes = parseInt(settings.ttmAgoDelayMinutes, 10);
+  if (!Number.isFinite(minutes) || minutes < 1) return 120;
+  return Math.min(minutes, 1440);
+}
+
+function agoParseGmt(text) {
+  const match = /GMT\s*([+-])\s*(\d{1,2})(?::(\d{2}))?/i.exec(String(text || ''));
+  if (!match) return null;
+  const sign = match[1] === '-' ? -1 : 1;
+  return sign * (parseInt(match[2], 10) * 60 + (match[3] ? parseInt(match[3], 10) : 0));
+}
+
+function agoOffsetMinutes(ticketId) {
+  const zone = agoQa(`${ticketId}-sidebar-panel-address-list-item-orpon-timezone`);
+  const contact = agoQa(`${ticketId}-tasks-autodialing-contact-input`);
+  return agoParseGmt(zone?.textContent) ?? agoParseGmt(contact?.value || '');
+}
+
+function agoTargetParts(offsetMin, delayMin) {
+  const shifted = new Date(Date.now() + offsetMin * 60000 + delayMin * 60000);
+  return {
+    day: shifted.getUTCDate(),
+    month: shifted.getUTCMonth(),
+    year: shifted.getUTCFullYear(),
+    hours: shifted.getUTCHours(),
+    minutes: shifted.getUTCMinutes()
+  };
+}
+
+function agoFormatDateDots(parts) {
+  const day = String(parts.day).padStart(2, '0');
+  const month = String(parts.month + 1).padStart(2, '0');
+  return `${day}.${month}.${parts.year}`;
+}
+
+function agoFormatTime(parts) {
+  return `${String(parts.hours).padStart(2, '0')}:${String(parts.minutes).padStart(2, '0')}`;
+}
+
+function agoGmtLabel(offsetMin, sample) {
+  const found = /GMT\s*[+-]\s*\d{1,2}(?::\d{2})?/i.exec(sample || '');
+  if (found) return found[0].replace(/\s+/g, '');
+  const sign = offsetMin < 0 ? '-' : '+';
+  const abs = Math.abs(offsetMin);
+  const hours = Math.floor(abs / 60);
+  const minutes = abs % 60;
+  return minutes ? `GMT${sign}${hours}:${String(minutes).padStart(2, '0')}` : `GMT${sign}${hours}`;
+}
+
+function agoStripCallAfter(text) {
+  const raw = String(text || '');
+  const at = raw.search(/Звонить после/i);
+  if (at < 0) return raw.trim();
+  return raw.slice(0, at).replace(/[\s.,;]+$/g, '').trim();
+}
+
+function agoWithCallAfter(current, dateDots, timeText, gmt) {
+  const base = agoStripCallAfter(current);
+  if (!dateDots) return base;
+  return `${base}. Звонить после ${dateDots} ${timeText} ${gmt}`;
+}
+
+// Поле контакта readonly. Строку пишет content-ttm-page.js в мире страницы.
+function agoApplyContact(qa, value, marker) {
+  const token = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (detail) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('2tsl-ago-done', onDone);
+      const root = document.documentElement;
+      if (root) {
+        root.removeAttribute('data-2tsl-ago-result');
+        root.removeAttribute('data-2tsl-ago-token');
+        root.removeAttribute('data-2tsl-ago-qa');
+        root.removeAttribute('data-2tsl-ago-value');
+        root.removeAttribute('data-2tsl-ago-marker');
+      }
+      resolve({ ok: detail === 'ok', detail });
+    };
+    const onDone = () => {
+      const raw = document.documentElement?.getAttribute('data-2tsl-ago-result') || '';
+      const suffix = `:${token}`;
+      if (!raw.endsWith(suffix)) return;
+      finish(raw.slice(0, raw.length - suffix.length));
+    };
+    document.addEventListener('2tsl-ago-done', onDone);
+    const root = document.documentElement;
+    if (root) {
+      root.setAttribute('data-2tsl-ago-token', token);
+      root.setAttribute('data-2tsl-ago-qa', qa);
+      root.setAttribute('data-2tsl-ago-value', value);
+      root.setAttribute('data-2tsl-ago-marker', marker || '');
+      root.dispatchEvent(new CustomEvent('2tsl-ago-contact', { bubbles: true }));
+    }
+    window.postMessage({
+      source: '2tsl-ext',
+      action: 'ago-contact',
+      token,
+      qa,
+      value,
+      marker: marker || ''
+    }, '*');
+    setTimeout(() => finish('no-listener'), 700);
+  });
+}
+
+function agoResultIsDial(prefix) {
+  // Текст результата лежит на app-rt-mat-select-search.
+  // Внутренний mat-select имеет общий data-qa-id и по префиксу задачи не находится.
+  const hosts = document.querySelectorAll(`[data-qa-id^="${prefix}"][data-qa-id*="rule-id-select-search"]`);
+  for (const host of hosts) {
+    if (agoSelectText(host) === AGO_RESULT) return true;
+  }
+  return false;
+}
+
+function agoEditorFirstLine(editor) {
+  return agoNorm(String(editor?.innerText || editor?.textContent || '').split('\n')[0]);
+}
+
+function applyAgoCommentTag(editor, tag) {
+  const blocks = [...editor.children].filter((node) => node.nodeType === 1);
+  let end = 0;
+  while (end < blocks.length && AGO_TAGS.has(agoNorm(blocks[end].textContent))) end += 1;
+  if (end === 1 && agoNorm(blocks[0].textContent) === tag) return false;
+
+  editor.focus();
+  const kept = blocks.slice(end).map((node) => node.outerHTML).join('');
+  editor.innerHTML = `<p>${tag}</p>${kept || '<p><br></p>'}`;
+  editor.classList.remove('ql-blank');
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  editor.dispatchEvent(new Event('change', { bubbles: true }));
+  return agoEditorFirstLine(editor) === tag;
+}
+
+function agoExecuteButton(target) {
+  const button = target?.closest?.('button');
+  if (!button) return null;
+  const qa = button.getAttribute('data-qa-id') || '';
+  if (!/^ticket-\d+-tasks-\d+-\d+-submit(-and-assign)?-btn$/.test(qa)) return null;
+  return button;
+}
+
+function onAgoExecuteClick(event) {
+  if (agoExecuteBypass || !settingsLoaded || settings.ttmAgoTags === false) return;
+  const button = agoExecuteButton(event.target);
+  if (!button) return;
+
+  const prefix = agoTaskPrefix(button.getAttribute('data-qa-id'));
+  if (!prefix || !agoResultIsDial(prefix)) return;
+
+  const reasonSelect = agoQa(`${prefix}-transfer-reason-select-search`);
+  const reasonText = agoSelectText(reasonSelect);
+  const tag = AGO_REASON_TAG[reasonText];
+  if (!tag) return;
+
+  const editor = document.querySelector(`[data-qa-id="${prefix}-comment-input"] .ql-editor`);
+  if (!editor) {
+    console.warn('[TTM] Тег АГО: не нашёл комментарий задачи');
+    return;
+  }
+  if (agoEditorFirstLine(editor) === tag) return;
+  if (!applyAgoCommentTag(editor, tag)) {
+    console.warn('[TTM] Тег АГО не записался:', tag);
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+  setTimeout(() => {
+    if (agoEditorFirstLine(editor) !== tag) {
+      console.warn('[TTM] Тег АГО пропал из комментария до отправки');
+    }
+    agoExecuteBypass = true;
+    try { button.click(); } finally { agoExecuteBypass = false; }
+  }, 120);
+}
+
+async function reconcileAgoTime(qa) {
+  if (settings.ttmAgoAutoTime === false) return;
+  const ticketId = agoTicketId(qa);
+  const prefix = agoTaskPrefix(qa);
+  if (!ticketId || !prefix) return;
+
+  const dial = agoResultIsDial(prefix);
+  const reason = agoSelectText(agoQa(qa));
+  const wantTime = dial && AGO_CHAT_TIME_REASONS.has(reason);
+  if (!wantTime && !agoTimeApplied.has(qa)) return;
+
+  const snapshot = `${reason}|${dial ? 1 : 0}`;
+  const stillWant = () => {
+    const nowDial = agoResultIsDial(prefix);
+    return `${agoSelectText(agoQa(qa))}|${nowDial ? 1 : 0}` === snapshot;
+  };
+  const input = agoQa(`${ticketId}-tasks-autodialing-contact-input`);
+  if (!input) {
+    console.warn('[TTM] Нет поля контакта для дозвона');
+    return;
+  }
+  if (!stillWant()) {
+    agoTimeQueue.add(qa);
+    return;
+  }
+
+  const qaId = input.getAttribute('data-qa-id');
+  let ok = false;
+  if (wantTime) {
+    const offset = agoOffsetMinutes(ticketId);
+    if (offset == null) {
+      console.warn('[TTM] Не нашёл часовой пояс абонента');
+      return;
+    }
+    const parts = agoTargetParts(offset, agoDelayMinutes());
+    const timeText = agoFormatTime(parts);
+    const dateDots = agoFormatDateDots(parts);
+    const zoneText = agoQa(`${ticketId}-sidebar-panel-address-list-item-orpon-timezone`)?.textContent || '';
+    const gmt = agoGmtLabel(offset, `${input.value} ${zoneText}`);
+    const next = agoWithCallAfter(input.value, dateDots, timeText, gmt);
+    console.log('[TTM] Дозвон после', dateDots, timeText, 'пояс', offset, 'минут', agoDelayMinutes());
+    const applied = await agoApplyContact(qaId, next, `${dateDots} ${timeText}`);
+    ok = applied.ok;
+    if (ok && stillWant()) agoTimeApplied.add(qa);
+    else if (stillWant()) console.warn('[TTM] В контакте не то время. Ждали', dateDots, timeText, applied.detail);
+  } else {
+    const next = agoStripCallAfter(input.value);
+    console.log('[TTM] Убираю «Звонить после»');
+    const applied = await agoApplyContact(qaId, next, '');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const shown = agoQa(`${ticketId}-tasks-autodialing-contact-input`)?.value || '';
+    const gone = !/Звонить после/i.test(shown);
+    ok = applied.ok && gone;
+    if (ok && agoSelectText(agoQa(qa)) === reason) agoTimeApplied.delete(qa);
+    else if (stillWant()) console.warn('[TTM] Не убрал «Звонить после»', applied.detail);
+  }
+
+  if (!stillWant()) agoTimeQueue.add(qa);
+}
+
+async function drainAgoTime() {
+  if (agoTimeRunning) return;
+  agoTimeRunning = true;
+  try {
+    while (agoTimeQueue.size) {
+      const qa = agoTimeQueue.values().next().value;
+      agoTimeQueue.delete(qa);
+      await reconcileAgoTime(qa);
+    }
+  } finally {
+    agoTimeRunning = false;
+    if (agoTimeQueue.size) drainAgoTime();
+  }
+}
+
+function agoReasonState(select) {
+  const qa = select.getAttribute('data-qa-id');
+  const prefix = agoTaskPrefix(qa);
+  if (!qa || !prefix) return null;
+  return { qa, state: `${agoSelectText(select)}|${agoResultIsDial(prefix) ? 1 : 0}` };
+}
+
+function rememberAgoReasons() {
+  document.querySelectorAll('mat-select[data-qa-id*="transfer-reason-select-search"]').forEach((select) => {
+    const item = agoReasonState(select);
+    if (!item || agoReasonSeen.has(item.qa)) return;
+    agoReasonSeen.set(item.qa, item.state);
+  });
+}
+
+function scheduleAgoReasonScan() {
+  if (agoScanTimer) return;
+  agoScanTimer = setTimeout(() => {
+    agoScanTimer = null;
+    if (!settingsLoaded) return;
+    rememberAgoReasons();
+  }, 200);
+}
+
+function queueAgoReasonChanges() {
+  if (!settingsLoaded || settings.ttmAgoAutoTime === false) return;
+  document.querySelectorAll('mat-select[data-qa-id*="transfer-reason-select-search"]').forEach((select) => {
+    const item = agoReasonState(select);
+    if (!item) return;
+    const prev = agoReasonSeen.get(item.qa);
+    agoReasonSeen.set(item.qa, item.state);
+    if (prev === undefined || prev === item.state) return;
+    agoTimeQueue.add(item.qa);
+  });
+  drainAgoTime();
+}
+
+function onAgoOptionClick(event) {
+  if (!event.target.closest?.('mat-option')) return;
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries += 1;
+    queueAgoReasonChanges();
+    if (tries >= 8) clearInterval(timer);
+  }, 120);
+}
+
+const pickupWatch = new Map();
+
+function pickupCommentText() {
+  if (typeof settings.ttmPickupCommentText !== 'string') return 'Принята в работу';
+  return settings.ttmPickupCommentText.trim();
+}
+
+function pickupSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function pickupWait(read, timeoutMs) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const value = read();
+    if (value) return value;
+    await pickupSleep(80);
+  }
+  return null;
+}
+
+function pickupResultOption() {
+  const options = document.querySelectorAll('mat-option:not(.mat-option-disabled)');
+  for (const opt of options) {
+    const text = agoNorm(opt.querySelector('.option-value-text')?.textContent || opt.textContent);
+    if (text === 'Прервать дозвон') return opt;
+  }
+  return null;
+}
+
+async function pickupSelectDiagnostics(prefix) {
+  const host = agoQa(`${prefix}-result-group-0-rule-id-select-search`);
+  if (!host || agoSelectText(host)) return true;
+  const select = host.querySelector('.mat-select-trigger') || host.querySelector('mat-select') || host;
+  select.click();
+  const option = await pickupWait(pickupResultOption, 2500);
+  if (!option) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return false;
+  }
+  option.click();
+  const chosen = await pickupWait(() => {
+    return agoSelectText(agoQa(`${prefix}-result-group-0-rule-id-select-search`)) === 'Прервать дозвон'
+      ? true
+      : null;
+  }, 2000);
+  return !!chosen;
+}
+
+async function runPickup(prefix) {
+  const editor = await pickupWait(
+    () => document.querySelector(`[data-qa-id="${prefix}-comment-input"] .ql-editor`),
+    8000
+  );
+  if (!editor || settings.ttmPickupAuto === false) {
+    console.warn('[TTM] После «Принять в работу» форма задания не появилась');
+    return;
+  }
+  const text = pickupCommentText();
+  if (text && !agoNorm(editor.innerText)) {
+    replaceCommentEditorText(`${prefix}-comment-input`, text);
+  }
+  const picked = await pickupSelectDiagnostics(prefix);
+  if (!picked) console.warn('[TTM] Не выбрал результат «Прервать дозвон»');
+  await pickupSleep(200);
+  const submit = await pickupWait(() => {
+    const button = agoQa(`${prefix}-submit-and-assign-btn`);
+    if (!button || button.disabled || button.classList.contains('mat-button-disabled')) return null;
+    return button;
+  }, 5000);
+  if (!submit) {
+    console.warn('[TTM] После «Принять в работу» не дождался «Выполнить и принять»');
+    return;
+  }
+  submit.click();
+}
+
+function onPickupClick(event) {
+  if (!settingsLoaded || settings.ttmPickupAuto === false) return;
+  const button = event.target?.closest?.('button');
+  const qa = button?.getAttribute('data-qa-id') || '';
+  if (!/^ticket-\d+-tasks-\d+-\d+-pick-up-btn$/.test(qa)) return;
+  const prefix = agoTaskPrefix(qa);
+  if (!prefix || pickupWatch.has(prefix)) return;
+  const taskType = agoNorm(agoQa(`${prefix}-header-type-name`)?.textContent);
+  if (taskType !== 'Ожидание АГО') return;
+
+  pickupWatch.set(prefix, true);
+  console.log('[TTM] Принять в работу: Ожидание АГО');
+  runPickup(prefix).finally(() => pickupWatch.delete(prefix));
+}
+
+document.addEventListener('click', onAgoOptionClick, true);
+document.addEventListener('click', onAgoExecuteClick, true);
+document.addEventListener('click', onPickupClick, true);
+
 // ==================== ИНИЦИАЛИЗАЦИЯ ====================
 function init() {
   chrome.storage.local.get(['settings'], (result) => {
     settings = result.settings || { omnichatTemplates: true, ttmButton: true, accountingPanel: true, grafanaSSH: true, reminder: true, ttmOnyma: true, ttmSipal: true, ttmCommentBuilder: true, omnichatTTMLinks: true, darkMode: false };
     settingsLoaded = true;
+    scheduleAgoReasonScan();
     
     tryAddButton();
     setTimeout(tryAddButton, 1000);
@@ -1588,6 +2032,7 @@ const observer = new MutationObserver(() => {
       addSipalButtonToQuickAccess();
     }
     addCommentBuilderButtons();
+    scheduleAgoReasonScan();
   }
 });
 

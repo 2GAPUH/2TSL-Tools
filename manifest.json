@@ -70,6 +70,12 @@
     },
     {
       "matches": ["https://www.ttm.rt.ru/*"],
+      "js": ["content-ttm-page.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.ttm.rt.ru/*"],
       "js": ["content-ttm.js"],
       "run_at": "document_idle"
     },

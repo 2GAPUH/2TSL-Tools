@@ -898,6 +898,57 @@
       background: var(--hover-bg);
     }
 
+    .ttm-settings .layout-more-btn {
+      margin-top: 0;
+    }
+
+    .ttm-settings .setting-description {
+      margin-top: 2px;
+    }
+
+    .ttm-delay-input {
+      width: 72px;
+      flex-shrink: 0;
+      padding: 6px 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--input-bg);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: calc(13px * var(--font-scale));
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      box-sizing: border-box;
+    }
+
+    .ttm-delay-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .ttm-delay-input:disabled,
+    .ttm-text-input:disabled {
+      opacity: 0.55;
+    }
+
+    .ttm-text-input {
+      width: 190px;
+      flex-shrink: 0;
+      padding: 6px 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--input-bg);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: calc(13px * var(--font-scale));
+      box-sizing: border-box;
+    }
+
+    .ttm-text-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
     .layout-preset-row {
       display: flex;
       align-items: center;
@@ -1772,17 +1823,6 @@
       
       <div class="setting-item">
         <div>
-          <div class="setting-label">Ссылки Omnichat → TTM</div>
-          <div class="setting-description">Делает НЛС и номера заявок кликабельными для перехода в TTM</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingOmnichatTTMLinks" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      <div class="setting-item">
-        <div>
           <div class="setting-label">Прокрутка к обращениям</div>
           <div class="setting-description">Кнопка вверх в чате Omnichat: переход к блокам «Обращение #… создано»</div>
         </div>
@@ -1799,17 +1839,6 @@
         </div>
         <label class="toggle-switch">
           <input type="checkbox" id="settingOpenTabAdjacent">
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-      
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Кнопка TTM → Форма</div>
-          <div class="setting-description">Добавляет кнопку для заполнения формы Ассистента</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingTTMButton" checked>
           <span class="toggle-slider"></span>
         </label>
       </div>
@@ -1870,70 +1899,146 @@
         </label>
       </div>
       
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Напоминалка</div>
-          <div class="setting-description">Кнопка таймера в TTM для напоминаний о заявках</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingReminder" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-      
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Переход TTM → Onyma</div>
-          <div class="setting-description">Кнопка для поиска лицевого счёта в Onyma</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingTTMOnyma" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-      
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Переход TTM → SIPAL</div>
-          <div class="setting-description">Кнопка для поиска лицевого счёта в SIPAL</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingTTMSipal" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
+      <div class="layout-section ttm-settings">
+        <button type="button" id="toggleTtmSettings" class="layout-more-btn">Настройки TTM ▼</button>
+        <div id="ttmSettingsPanel" class="layout-advanced">
+          <div class="setting-item compact">
+            <div>
+              <div class="setting-label">Ссылки из чата</div>
+              <div class="setting-description">НЛС и номера заявок в Omnichat открывают TTM</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingOmnichatTTMLinks" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
 
-      <div class="setting-item">
-        <div>
-          <div class="setting-label">Конструктор комментария TTM</div>
-          <div class="setting-description">Кнопка в редакторе комментария для открытия volgahelp.ru с сохранением черновика по номеру заявки</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingTTMCommentBuilder" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
+          <div class="setting-item compact">
+            <div>
+              <div class="setting-label">Кнопка на форму</div>
+              <div class="setting-description">Переход к форме ассистента</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTTMButton" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
 
-      <div class="setting-item" id="settingTTMCommentBuilderAutofillRow">
-        <div>
-          <div class="setting-label">Автозаполнение конструктора</div>
-          <div class="setting-description">При открытии подставлять «Контакт для дозвона» из TTM по НЛС. Неактивно, если конструктор выключен</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingTTMCommentBuilderAutofill" checked>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
+          <div class="setting-item compact">
+            <div>
+              <div class="setting-label">Напоминалка</div>
+              <div class="setting-description">Таймер по заявке</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingReminder" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
 
-      <div class="setting-item" id="settingTTMCommentBuilderSnippetsRow">
-        <div>
-          <div class="setting-label">Быстрые шаблоны в конструкторе</div>
-          <div class="setting-description">Кнопка слева от полей volgahelp: готовые фразы (создать / вставить / удалить). Неактивно, если конструктор выключен</div>
+          <div class="setting-item compact">
+            <div>
+              <div class="setting-label">Переход в Onyma</div>
+              <div class="setting-description">Поиск лицевого счёта</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTTMOnyma" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact">
+            <div>
+              <div class="setting-label">Переход в SIPAL</div>
+              <div class="setting-description">Поиск лицевого счёта</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTTMSipal" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact">
+            <div>
+              <div class="setting-label">Конструктор комментария</div>
+              <div class="setting-description">Своё окно с черновиком по заявке</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTTMCommentBuilder" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact" id="settingTTMCommentBuilderAutofillRow">
+            <div>
+              <div class="setting-label">Автозаполнение конструктора</div>
+              <div class="setting-description">Контакт для дозвона из заявки</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTTMCommentBuilderAutofill" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact" id="settingTTMCommentBuilderSnippetsRow">
+            <div>
+              <div class="setting-label">Быстрые фразы</div>
+              <div class="setting-description">Шаблоны слева от полей конструктора</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTTMCommentBuilderSnippets" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact">
+            <div>
+              <div class="setting-label">Теги дозвона АГО</div>
+              <div class="setting-description">На «Выполнить» тег в начало комментария</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTtmAgoTags" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact" id="settingTtmAgoAutoTimeRow">
+            <div>
+              <div class="setting-label">Ставить время дозвона</div>
+              <div class="setting-description">Для «чат сорвался» и «неактивчат»</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTtmAgoAutoTime" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact" id="settingTtmAgoDelayRow">
+            <div>
+              <div class="setting-label">Отложить, минут</div>
+              <div class="setting-description">Одно значение на оба случая</div>
+            </div>
+            <input type="number" id="settingTtmAgoDelayMinutes" class="ttm-delay-input" min="1" max="1440" step="1" value="120">
+          </div>
+
+          <div class="setting-item compact" id="settingTtmPickupAutoRow">
+            <div>
+              <div class="setting-label">Принять в работу</div>
+              <div class="setting-description">Только задание «Ожидание АГО»</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTtmPickupAuto" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item compact" id="settingTtmPickupTextRow">
+            <div>
+              <div class="setting-label">Текст комментария</div>
+              <div class="setting-description">Пишется в пустой комментарий</div>
+            </div>
+            <input type="text" id="settingTtmPickupCommentText" class="ttm-text-input" value="Принята в работу" maxlength="500">
+          </div>
         </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="settingTTMCommentBuilderSnippets" checked>
-          <span class="toggle-slider"></span>
-        </label>
       </div>
 
       <div class="setting-item">

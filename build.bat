@@ -117,6 +117,8 @@ call :copy_req "content-ssh.js"
 if errorlevel 1 goto :fail
 call :copy_req "content-ttm.js"
 if errorlevel 1 goto :fail
+call :copy_req "content-ttm-page.js"
+if errorlevel 1 goto :fail
 call :copy_req "content-volgahelp.js"
 if errorlevel 1 goto :fail
 call :copy_req "comment-builder.html"
