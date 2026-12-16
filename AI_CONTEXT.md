@@ -13,7 +13,7 @@
 
 | Параметр | Значение |
 |----------|----------|
-| Версия | `0.9.3` (см. `manifest.json`) |
+| Версия | `0.9.4` (см. `manifest.json`) |
 | Язык UI/комментариев | Русский |
 | Runtime-зависимости | 0 (vanilla JS) |
 | Автор / репо | 2GAPUH / https://github.com/2GAPUH/2TSL-Tools |
@@ -268,7 +268,7 @@ build.bat
 ```
 
 Требует 7-Zip. Версия читается из `manifest.json`.  
-Результат: `dist/2TSL-toolbox-v0.9.3.zip` (только runtime: js/html/icons/css, без README/xlsx/dumps).
+Результат: `dist/2TSL-toolbox-v0.9.4.zip` (только runtime: js/html/icons/css, без README/xlsx/dumps).
 
 ---
 
@@ -294,7 +294,7 @@ python scripts/build_analytics_dashboard.py
 | Кнопка вверх по «Обращение создано» | `omnichat/scroll-appeals.js` + `omnichatScrollToAppeal` |
 | Omnichat → TTM ссылки | `omnichat/ttm-links.js` + `openTtmSearch` в background |
 | Автопоиск TTM / антиспам | `content-ttm.js` (`findTtmSearchInput`, `ensureTtmQuickSearchOpen`, `runTtmSearch`) |
-| Теги и время дозвона АГО | `content-ttm.js` + `content-ttm-page.js` (мир страницы, `document_start`). Тег на «Выполнить». Время пишется в ngModel контакта без диалога. Angular 14 держит LView по числовому `__ngContext__`, карта ловится через `Map.prototype.set` до старта TTM. Результат читается с `app-rt-mat-select-search` |
+| Теги и время дозвона АГО | `content-ttm.js` + `content-ttm-page.js`. Тег на «Выполнить». «Звонить после» — `POST /api/autodialing`, в теле тот же контакт и `callAfter` в UTC. Номер задачи скрипт страницы запоминает из `current-dialing-contact` / `autodialing/get`. Результат читается с `app-rt-mat-select-search` |
 | Принять в работу | `content-ttm.js`: только тип «Ожидание АГО». После `…-pick-up-btn` пишет комментарий, выбирает результат «Прервать дозвон» (дальше диагностика) и жмёт `…-submit-and-assign-btn`. Текст `ttmPickupCommentText`, выключатель `ttmPickupAuto` |
 | Форма ассистента | `content-form.js` + `content-form-hook.js` + `openAssistantForm` в background. Успешная отправка → `assistantFormSubmits`, график в настройках popup |
 | Новое событие аналитики | `trackEvent()` + при необходимости Apps Script |

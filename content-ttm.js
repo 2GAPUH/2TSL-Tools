@@ -1563,8 +1563,8 @@ function agoWithCallAfter(current, dateDots, timeText, gmt) {
   return `${base}. Звонить после ${dateDots} ${timeText} ${gmt}`;
 }
 
-// Поле контакта readonly. Строку пишет content-ttm-page.js в мире страницы.
-function agoApplyContact(qa, value, marker) {
+// Контакт readonly. Сохраняет content-ttm-page.js: POST /api/autodialing.
+function agoApplyContact(qa, shown, callAfter) {
   const token = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return new Promise((resolve) => {
     let settled = false;
@@ -1578,7 +1578,7 @@ function agoApplyContact(qa, value, marker) {
         root.removeAttribute('data-2tsl-ago-token');
         root.removeAttribute('data-2tsl-ago-qa');
         root.removeAttribute('data-2tsl-ago-value');
-        root.removeAttribute('data-2tsl-ago-marker');
+        root.removeAttribute('data-2tsl-ago-call-after');
       }
       resolve({ ok: detail === 'ok', detail });
     };
@@ -1590,11 +1590,12 @@ function agoApplyContact(qa, value, marker) {
     };
     document.addEventListener('2tsl-ago-done', onDone);
     const root = document.documentElement;
+    const after = callAfter || '';
     if (root) {
       root.setAttribute('data-2tsl-ago-token', token);
       root.setAttribute('data-2tsl-ago-qa', qa);
-      root.setAttribute('data-2tsl-ago-value', value);
-      root.setAttribute('data-2tsl-ago-marker', marker || '');
+      root.setAttribute('data-2tsl-ago-value', shown || '');
+      root.setAttribute('data-2tsl-ago-call-after', after);
       root.dispatchEvent(new CustomEvent('2tsl-ago-contact', { bubbles: true }));
     }
     window.postMessage({
@@ -1602,10 +1603,10 @@ function agoApplyContact(qa, value, marker) {
       action: 'ago-contact',
       token,
       qa,
-      value,
-      marker: marker || ''
+      shown: shown || '',
+      callAfter: after
     }, '*');
-    setTimeout(() => finish('no-listener'), 700);
+    setTimeout(() => finish('no-listener'), 8000);
   });
 }
 
@@ -1710,30 +1711,31 @@ async function reconcileAgoTime(qa) {
   const qaId = input.getAttribute('data-qa-id');
   let ok = false;
   if (wantTime) {
+    const delay = agoDelayMinutes();
+    const iso = new Date(Date.now() + delay * 60000).toISOString();
     const offset = agoOffsetMinutes(ticketId);
+    let shown = input.value || '';
     if (offset == null) {
-      console.warn('[TTM] Не нашёл часовой пояс абонента');
-      return;
+      console.warn('[TTM] Не нашёл часовой пояс абонента, время всё равно отправлю');
+    } else {
+      const parts = agoTargetParts(offset, delay);
+      const timeText = agoFormatTime(parts);
+      const dateDots = agoFormatDateDots(parts);
+      const zoneText = agoQa(`${ticketId}-sidebar-panel-address-list-item-orpon-timezone`)?.textContent || '';
+      const gmt = agoGmtLabel(offset, `${input.value} ${zoneText}`);
+      shown = agoWithCallAfter(input.value, dateDots, timeText, gmt);
+      console.log('[TTM] Дозвон после', dateDots, timeText, 'пояс', offset, 'минут', delay);
     }
-    const parts = agoTargetParts(offset, agoDelayMinutes());
-    const timeText = agoFormatTime(parts);
-    const dateDots = agoFormatDateDots(parts);
-    const zoneText = agoQa(`${ticketId}-sidebar-panel-address-list-item-orpon-timezone`)?.textContent || '';
-    const gmt = agoGmtLabel(offset, `${input.value} ${zoneText}`);
-    const next = agoWithCallAfter(input.value, dateDots, timeText, gmt);
-    console.log('[TTM] Дозвон после', dateDots, timeText, 'пояс', offset, 'минут', agoDelayMinutes());
-    const applied = await agoApplyContact(qaId, next, `${dateDots} ${timeText}`);
+    const applied = await agoApplyContact(qaId, shown, iso);
     ok = applied.ok;
     if (ok && stillWant()) agoTimeApplied.add(qa);
-    else if (stillWant()) console.warn('[TTM] В контакте не то время. Ждали', dateDots, timeText, applied.detail);
+    else if (stillWant() && applied.detail === 'no-contact') console.warn('[TTM] Нет контакта дозвона. Обновите вкладку TTM');
+    else if (stillWant()) console.warn('[TTM] Время дозвона не сохранилось', applied.detail);
   } else {
     const next = agoStripCallAfter(input.value);
     console.log('[TTM] Убираю «Звонить после»');
     const applied = await agoApplyContact(qaId, next, '');
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const shown = agoQa(`${ticketId}-tasks-autodialing-contact-input`)?.value || '';
-    const gone = !/Звонить после/i.test(shown);
-    ok = applied.ok && gone;
+    ok = applied.ok;
     if (ok && agoSelectText(agoQa(qa)) === reason) agoTimeApplied.delete(qa);
     else if (stillWant()) console.warn('[TTM] Не убрал «Звонить после»', applied.detail);
   }

@@ -1,208 +1,200 @@
 // Основной мир страницы TTM.
-// content-ttm.js шлёт window.postMessage: оттуда модель Angular не видна.
+// content-ttm.js шлёт window.postMessage: оттуда куки страницы видны,
+// а номер задачи в data-qa-id не лежит.
+// Время дозвона сохраняет POST /api/autodialing, не текст readonly-поля.
 (function () {
   if (window.__2tslAgoContact) return;
   window.__2tslAgoContact = true;
 
-  // Angular 14 кладёт в __ngContext__ число-id, а сам LView прячет в Map.
-  // Ловим эту Map до старта приложения: скрипт стоит на document_start.
-  const agoViews = new Set();
-  const origMapSet = Map.prototype.set;
-  Map.prototype.set = function (key, value) {
-    if (typeof key === 'number' && Array.isArray(value)) agoViews.add(this);
-    return origMapSet.call(this, key, value);
+  // ticketId → последний контакт, который страница сама получила.
+  const contacts = new Map();
+
+  function watchUrl(url) {
+    const text = String(url || '');
+    return text.indexOf('/api/task/current-dialing-contact') !== -1
+      || text.indexOf('/api/autodialing/get') !== -1;
+  }
+
+  function idsFromUrl(url) {
+    const text = String(url || '');
+    const task = text.match(/[?&]taskId=(\d+)/);
+    const ticket = text.match(/[?&]ticketId=(\d+)/);
+    return {
+      taskId: task ? task[1] : '',
+      ticketId: ticket ? ticket[1] : ''
+    };
+  }
+
+  function isContact(value) {
+    return !!(value && typeof value === 'object' && !Array.isArray(value) && 'phone' in value && 'callAfter' in value);
+  }
+
+  // Заголовки, которыми страница сама ходит в шлюз (Authorization и подобные).
+  // В HAR их нет: Chrome вырезает. Без них наш POST получает 401.
+  const lastAuth = {};
+
+  function isAuthHeader(name) {
+    return /authorization|x-xsrf|x-csrf|x-auth|x-token/i.test(String(name || ''));
+  }
+
+  function remember(url, payload, headers) {
+    if (!watchUrl(url) || !isContact(payload)) return;
+    const ids = idsFromUrl(url);
+    if (!ids.taskId || !ids.ticketId) return;
+    contacts.set(ids.ticketId, {
+      taskId: ids.taskId,
+      ticketId: ids.ticketId,
+      contact: payload,
+      headers: headers || null
+    });
+  }
+
+  function readXhr(xhr) {
+    try {
+      const data = xhr.response;
+      if (data && typeof data === 'object') return data;
+      if (typeof data === 'string' && data) return JSON.parse(data);
+    } catch (e) { /* не json */ }
+    try {
+      if (xhr.responseText) return JSON.parse(xhr.responseText);
+    } catch (e) { /* responseType json не отдаёт responseText */ }
+    return null;
+  }
+
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+  const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__2tslUrl = url;
+    return origOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+    if (!this.__2tslHeaders) this.__2tslHeaders = {};
+    this.__2tslHeaders[String(name)] = value;
+    if (isAuthHeader(name)) lastAuth[String(name)] = value;
+    return origSetHeader.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    if (watchUrl(this.__2tslUrl)) {
+      this.addEventListener('load', function () {
+        try { remember(this.__2tslUrl, readXhr(this), this.__2tslHeaders || null); } catch (e) { /* чужой xhr */ }
+      });
+    }
+    return origSend.apply(this, arguments);
   };
 
-  function isTView(value) {
-    return !!(value && typeof value === 'object' && Array.isArray(value.data));
-  }
-
-  function lViewById(id) {
-    for (const map of agoViews) {
-      let view;
-      try { view = map.get(id); } catch (e) { continue; }
-      if (Array.isArray(view) && isTView(view[1])) return view;
-    }
-    return null;
-  }
-
-  function unwrapLView(node) {
-    const ctx = node && node.__ngContext__;
-    if (ctx == null) return null;
-    if (Array.isArray(ctx)) return ctx;
-    if (typeof ctx === 'number') return lViewById(ctx);
-    if (typeof ctx === 'object') {
-      try {
-        if (Array.isArray(ctx.lView)) return ctx.lView;
-      } catch (e) { /* геттер */ }
-    }
-    return null;
-  }
-
-  function contextKind(node) {
-    const ctx = node && node.__ngContext__;
-    if (ctx == null) return 'none';
-    if (Array.isArray(ctx)) return 'array';
-    if (typeof ctx === 'number') {
-      return lViewById(ctx) ? `number:hit:${agoViews.size}` : `number:miss:${agoViews.size}`;
-    }
-    if (typeof ctx === 'object') return 'object';
-    return typeof ctx;
-  }
-
-  function lViewOf(el) {
-    const own = unwrapLView(el);
-    if (own) return own;
-    let node = el && el.parentElement;
-    for (let depth = 0; node && depth < 8; depth += 1, node = node.parentElement) {
-      const lView = unwrapLView(node);
-      if (!lView) continue;
-      for (let i = 0; i < lView.length; i += 1) {
-        if (lView[i] === el) return lView;
+  if (typeof window.fetch === 'function') {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const pending = origFetch(input, init);
+      if (watchUrl(url)) {
+        pending.then((res) => {
+          res.clone().json().then((data) => remember(url, data)).catch(() => {});
+        }).catch(() => {});
       }
+      return pending;
+    };
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function waitContact(ticketId) {
+    const started = Date.now();
+    while (Date.now() - started < 4000) {
+      const saved = contacts.get(ticketId);
+      if (saved) return saved;
+      await sleep(50);
     }
     return null;
   }
 
-  function slotNode(slot) {
-    let value = slot;
-    for (let i = 0; i < 4 && Array.isArray(value); i += 1) value = value[0];
-    return value;
+  function postJson(url, body, headers) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      Object.keys(headers || {}).forEach((name) => {
+        const low = name.toLowerCase();
+        if (low === 'accept' || low === 'content-type' || low === 'content-length') return;
+        try { xhr.setRequestHeader(name, headers[name]); } catch (e) { /* запрещённый заголовок */ }
+      });
+      xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, text: xhr.responseText || '' });
+      xhr.onerror = () => reject(new Error('network'));
+      xhr.send(JSON.stringify(body));
+    });
   }
 
-  function directivesOf(el) {
-    const lView = lViewOf(el);
-    const tView = lView && lView[1];
-    const data = tView && tView.data;
-    if (!lView || !data) return [];
-    const found = [];
-    for (let i = 0; i < data.length; i += 1) {
-      if (lView[i] !== el && slotNode(lView[i]) !== el) continue;
-      const tNode = data[i];
-      if (!tNode || typeof tNode.directiveStart !== 'number') continue;
-      for (let d = tNode.directiveStart; d < tNode.directiveEnd; d += 1) {
-        if (lView[d]) found.push(lView[d]);
-      }
-    }
-    return found;
-  }
-
-  function isNgModel(item) {
-    return !!(item && item.control && typeof item.control.setValue === 'function' && typeof item.viewToModelUpdate === 'function');
-  }
-
-  function findNgModel(input) {
-    try {
-      if (window.ng && typeof window.ng.getDirectives === 'function') {
-        const dirs = window.ng.getDirectives(input) || [];
-        for (const dir of dirs) {
-          if (isNgModel(dir) && (dir.name === 'autodialingContactView' || dir.valueAccessor)) return dir;
-        }
-      }
-    } catch (e) { /* в проде ng нет */ }
-
-    const dirs = directivesOf(input);
-    for (const dir of dirs) {
-      if (isNgModel(dir)) return dir;
-    }
-
-    const lView = lViewOf(input);
-    if (!lView) return null;
-    const current = input.value;
-    for (let i = 0; i < lView.length; i += 1) {
-      const item = lView[i];
-      if (!isNgModel(item)) continue;
-      if (item.name === 'autodialingContactView') return item;
-      if (typeof item.control.value === 'string' && item.control.value === current) return item;
-    }
-    return null;
-  }
-
-  function findStringProp(input, current) {
-    let node = input;
-    for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
-      const lView = unwrapLView(node);
-      if (!lView) continue;
-      for (let i = 0; i < lView.length; i += 1) {
-        const item = lView[i];
-        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-        let keys;
-        try { keys = Object.keys(item); } catch (e) { continue; }
-        for (const key of keys) {
-          if (item[key] === current) return { host: item, key };
-        }
-      }
-    }
-    return null;
-  }
-
-  function writeDom(input, value) {
+  function writeShown(qa, value) {
+    if (!qa || typeof value !== 'string') return;
+    const input = document.querySelector(`[data-qa-id="${qa}"]`);
+    if (!input) return;
     const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
     if (desc && desc.set) desc.set.call(input, value);
     else input.value = value;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function apply(input, value) {
-    const model = findNgModel(input);
-    if (model) {
-      const current = model.control.value;
-      let written = value;
-      if (current && typeof current === 'object') {
-        const copy = Object.assign({}, current);
-        const clearing = !/Звонить после/i.test(value || '');
-        if (clearing) {
-          ['callAfter', 'date', 'time'].forEach((key) => {
-            if (key in copy) copy[key] = null;
-          });
-          written = copy;
-        } else {
-          let touched = false;
-          Object.keys(copy).forEach((key) => {
-            if (typeof copy[key] === 'string' && copy[key] === input.value) {
-              copy[key] = value;
-              touched = true;
-            }
-          });
-          if (!touched && 'callAfter' in copy) copy.callAfter = value;
-          written = copy;
-        }
-      }
-      model.control.setValue(written);
-      if (typeof model.control.markAsDirty === 'function') model.control.markAsDirty();
-      model.viewToModelUpdate(written);
-    } else {
-      const prop = findStringProp(input, input.value);
-      if (!prop) return `no-model:${contextKind(input)}`;
-      prop.host[prop.key] = value;
+  async function saveCallAfter(payload) {
+    const qa = payload.qa || '';
+    const ticket = qa.match(/ticket-(\d+)/);
+    const ticketId = ticket ? ticket[1] : '';
+    if (!ticketId) return 'bad-qa';
+    const saved = await waitContact(ticketId);
+    if (!saved) return 'no-contact';
+
+    const callAfter = payload.callAfter || null;
+    const body = Object.assign({}, saved.contact, { callAfter: callAfter });
+    const url = '/nttm-web-gateway/api/autodialing?taskId='
+      + encodeURIComponent(saved.taskId)
+      + '&ticketId='
+      + encodeURIComponent(saved.ticketId);
+    const headers = Object.assign({}, lastAuth, saved.headers || {});
+    const res = await postJson(url, body, headers);
+    if (!res.ok) {
+      const names = Object.keys(headers).filter(isAuthHeader);
+      console.warn('[2TSL] callAfter', res.status, names.length ? names.join(', ') : 'без заголовка авторизации');
+      return 'http-' + res.status;
     }
-    writeDom(input, value);
+    const text = res.text;
+    let next = null;
+    if (text) {
+      try { next = JSON.parse(text); } catch (e) { next = null; }
+    }
+    if (next && typeof next === 'object' && 'phone' in next) saved.contact = next;
+    else saved.contact = body;
+
+    const echoed = saved.contact ? saved.contact.callAfter : null;
+    if (callAfter) {
+      if (!echoed) return 'not-saved';
+      writeShown(qa, payload.shown);
+      console.log('[2TSL] callAfter', echoed);
+      return 'ok';
+    }
+    if (echoed) return 'not-cleared';
+    writeShown(qa, payload.shown);
+    console.log('[2TSL] callAfter сброшен');
     return 'ok';
   }
 
   const seen = new Set();
 
-  function handle(payload) {
+  async function handle(payload) {
     if (!payload || !payload.token || seen.has(payload.token)) return;
     seen.add(payload.token);
     let detail = 'fail';
     try {
-      const input = payload.qa ? document.querySelector(`[data-qa-id="${payload.qa}"]`) : null;
-      detail = input ? apply(input, payload.value || '') : 'no-input';
-      const shown = input?.value || '';
-      const marker = payload.marker || '';
-      const visible = marker
-        ? shown.includes(marker) && /Звонить после/i.test(shown)
-        : !/Звонить после/i.test(shown);
-      if (detail === 'ok' && !visible) detail = 'hidden';
+      detail = await saveCallAfter(payload);
     } catch (e) {
       detail = 'error';
+      console.warn('[2TSL] callAfter', e);
     }
     const root = document.documentElement;
     if (!root) return;
-    root.setAttribute('data-2tsl-ago-result', `${detail}:${payload.token}`);
-    root.removeAttribute('data-2tsl-ago-value');
+    root.setAttribute('data-2tsl-ago-result', detail + ':' + payload.token);
     document.dispatchEvent(new Event('2tsl-ago-done'));
   }
 
@@ -218,8 +210,8 @@
     handle({
       token: root.getAttribute('data-2tsl-ago-token') || '',
       qa: root.getAttribute('data-2tsl-ago-qa') || '',
-      value: root.getAttribute('data-2tsl-ago-value') || '',
-      marker: root.getAttribute('data-2tsl-ago-marker') || ''
+      shown: root.getAttribute('data-2tsl-ago-value') || '',
+      callAfter: root.getAttribute('data-2tsl-ago-call-after') || ''
     });
   });
 })();
