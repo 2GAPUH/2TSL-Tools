@@ -28,6 +28,8 @@
     return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   };
 
+  const genId = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
+
   // ==================== ПЕРЕМЕННЫЕ ====================
   let settings = {
     omnichatTemplates: true,
@@ -95,6 +97,12 @@
     if (sidebar) sidebar.classList.toggle('dark-theme', dark);
     if (toggleBtn) toggleBtn.classList.toggle('dark-mode', dark);
     isDarkTheme = dark;
+    const copyIcon = document.getElementById('sidebar-copyIcon');
+    if (copyIcon) {
+      // Кнопка копирования всегда синяя — иконка всегда белая
+      const want = chrome.runtime.getURL('icons/copy_white.png');
+      if (copyIcon.src !== want) copyIcon.src = want;
+    }
   };
 
   const checkAndApplyTheme = () => {
@@ -186,8 +194,8 @@
         background: #2563eb !important;
       }
 
-      /* ==========================================================================
-         2. БОКОВАЯ ПАНЕЛЬ 
+            /* ==========================================================================
+         2. БОКОВАЯ ПАНЕЛЬ (дизайн «Чистый минимализм»)
          ========================================================================== */
       .tickets-sidebar {
         position: fixed;
@@ -201,13 +209,19 @@
         border-right: 1px solid #c0c0c0;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: 16px;
+        padding: 0;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        font-size: 12px !important;
+        font-size: 13px !important;
         color: #1f2937;
-        
         clip-path: inset(0 100% 0 0);
         transition: clip-path 0.3s ease;
+        --line: #e5e7eb;
+        --muted: #6b7280;
+        --faint: #9ca3af;
+        --soft: #f3f4f6;
+        --soft2: #f9fafb;
+        --text: #1f2937;
+        --text-strong: #111827;
       }
 
       .tickets-sidebar.open {
@@ -219,358 +233,483 @@
       }
 
       .tickets-sidebar button {
-        transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease !important;
-      }
-
-      .tickets-sidebar input:focus,
-      .tickets-sidebar textarea:focus {
-        transition: border-color 0.2s ease, background-color 0.2s ease !important;
-      }
-
-      /* Элементы формы */
-      .tickets-sidebar input,
-      .tickets-sidebar textarea,
-      .tickets-sidebar select {
-        width: 100%;
-        padding: 8px 10px !important;
-        font-size: 12px !important;
-        border-radius: 5px;
-        margin-bottom: 8px;
-        border: 1px solid #e5e7eb;
-        background: #f9fafb;
-        color: #111827;
-      }
-
-      .tickets-sidebar input:focus,
-      .tickets-sidebar textarea:focus {
-        background: #fff;
-        border-color: #6b7280;
-        outline: none;
-      }
-
-      .tickets-sidebar textarea {
-        height: 50px !important;
-        resize: none;
-      }
-
-      /* Поля ввода времени */
-      .tickets-sidebar .time-inputs {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 12px;
-      }
-
-      .tickets-sidebar .time-group {
-        flex: 1;
-      }
-
-      .tickets-sidebar .time-group label {
-        font-size: 10px !important;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        margin-bottom: 4px !important;
-        color: #6b7280;
-        display: block;
-      }
-
-      /* ==========================================================================
-         3. КНОПКИ ПАНЕЛИ (как в старой версии – прозрачные с обводкой)
-         ========================================================================== */
-      .tickets-sidebar .buttons {
-        display: flex;
-        gap: 6px;
-        margin: 12px 0;
-      }
-
-      .tickets-sidebar button {
         width: 100%;
         cursor: pointer;
-        border-radius: 6px;
+        border-radius: 8px;
         display: flex;
         align-items: center;
         justify-content: center;
         border: none !important;
+        transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease, box-shadow 0.15s ease !important;
       }
 
-      .tickets-sidebar .buttons button {
-        padding: 10px 8px !important;
-        font-size: 12px !important;
-        font-weight: 600;
-        border-radius: 6px;
-      }
-
-      /* Закрыто (Primary) */
-      .tickets-sidebar button.primary {
-        background-color: #ffffff !important;
-        color: #1f2937 !important;
-        border: 1px solid #d1d5db !important;
-      }
-      .tickets-sidebar button.primary:hover {
-        background-color: #f3f4f6 !important;
-        border-color: #9ca3af !important;
-      }
-
-      /* На выезд (Warning) */
-      .tickets-sidebar button.warning {
-        background-color: #ffffff !important;
-        color: #d97706 !important;
-        border: 1px solid #fcd34d !important;
-      }
-      .tickets-sidebar button.warning:hover {
-        background-color: #fffbeb !important;
-        border-color: #d97706 !important;
-      }
-
-      /* Удалить (Danger) */
-      .tickets-sidebar button.danger {
-        background-color: transparent !important;
-        color: #ef4444 !important;
-        border: 1px solid #fee2e2 !important;
-      }
-      .tickets-sidebar button.danger:hover {
-        background-color: #fef2f2 !important;
-        border-color: #ef4444 !important;
-      }
-
-      /* Кнопки футера */
-      .tickets-sidebar .footer-buttons {
-        display: flex;
-        gap: 8px;
-        margin-top: 16px;
-      }
-
-      .tickets-sidebar .footer-buttons button {
-        padding: 8px 10px !important;
-        font-size: 11px !important;
-        font-weight: 600;
-        border-radius: 5px;
-        flex: 1;
-      }
-
-      /* Новый день (Success) */
-      .tickets-sidebar button.success {
-        background-color: #10b981 !important;
-        color: white !important;
-      }
-      .tickets-sidebar button.success:hover {
-        background-color: #059669 !important;
-        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
-      }
-
-      /* Скачать отчет (Accent) */
-      .tickets-sidebar button.accent {
-        background-color: #f3f4f6 !important;
-        color: #4b5563 !important;
-      }
-      .tickets-sidebar button.accent:hover {
-        background-color: #e5e7eb !important;
-        color: #111827 !important;
-      }
-
-      /* ==========================================================================
-         4. КОМПОНЕНТЫ ИНТЕРФЕЙСА
-         ========================================================================== */
+      /* Шапка */
       .tickets-sidebar .tickets-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 16px;
+        padding: 12px 14px !important;
+        border-bottom: 1px solid var(--line) !important;
+        margin-bottom: 0 !important;
       }
       .tickets-sidebar .tickets-header h3 {
-        font-size: 15px !important;
+        font-size: 14px !important;
         font-weight: 700;
-        color: #111827;
+        color: var(--text-strong);
         margin: 0;
       }
-
       .tickets-sidebar .tickets-close-btn {
         background: none;
-        border: none;
-        font-size: 20px;
+        border: none !important;
+        font-size: 16px;
         cursor: pointer;
-        color: #9ca3af;
+        color: var(--faint);
         padding: 0 !important;
         width: auto !important;
+        line-height: 1;
+        box-shadow: none !important;
       }
-      .tickets-sidebar .tickets-close-btn:hover { color: #4b5563; }
+      .tickets-sidebar .tickets-close-btn:hover { color: var(--text-strong); }
 
+      /* Дата */
       .tickets-sidebar .date-row {
         display: flex;
         justify-content: space-between;
-        padding: 8px 0 !important;
-        border-bottom: 1px solid #e5e7eb;
-        margin-bottom: 12px;
+        align-items: center;
+        padding: 8px 14px !important;
+        background: var(--soft2) !important;
+        border-bottom: none !important;
+        margin-bottom: 0 !important;
         font-weight: 500;
         font-size: 12px !important;
-        color: #6b7280;
+        color: var(--muted);
       }
-      .tickets-sidebar .date-row strong { color: #111827; }
+      .tickets-sidebar .date-row strong {
+        color: inherit;
+        font-variant-numeric: tabular-nums;
+      }
 
+      /* Автосброс */
+      .tickets-sidebar .auto-reset-status {
+        display: none;
+        align-items: center;
+        gap: 8px;
+        margin: 10px 14px 0;
+        padding: 7px 10px !important;
+        background: var(--soft2) !important;
+        border: 1px solid var(--line) !important;
+        border-radius: 8px;
+        font-size: 11.5px !important;
+        color: var(--muted);
+        font-weight: 400;
+        box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.28), 0 0 9px rgba(37, 99, 235, 0.22) !important;
+        transition: box-shadow 0.15s ease, border-color 0.15s ease !important;
+      }
+      .tickets-sidebar .auto-reset-status.visible { display: flex; }
+      .tickets-sidebar .auto-reset-status:hover {
+        border-color: rgba(37, 99, 235, 0.65) !important;
+        box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.45), 0 0 13px rgba(37, 99, 235, 0.38) !important;
+      }
+      .tickets-sidebar .auto-reset-status .ar-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #3b82f6;
+        flex-shrink: 0;
+        box-shadow: 0 0 7px rgba(59, 130, 246, 0.95) !important;
+      }
+      .tickets-sidebar .auto-reset-status .ar-text { font-weight: 600; }
+      .tickets-sidebar .auto-reset-status .ar-time-input {
+        margin-left: auto;
+        width: 82px !important;
+        padding: 3px 5px !important;
+        border: 1px solid rgba(37, 99, 235, 0.65) !important;
+        border-radius: 6px;
+        background: transparent !important;
+        color: var(--text) !important;
+        font-size: 11.5px !important;
+        font-family: ui-monospace, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+        margin-bottom: 0 !important;
+        position: relative;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.10), 0 0 6px rgba(37, 99, 235, 0.18) !important;
+        transition: box-shadow 0.15s ease, border-color 0.15s ease !important;
+      }
+      .tickets-sidebar .auto-reset-status .ar-time-input:hover {
+        border-color: #2563eb !important;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18), 0 0 10px rgba(37, 99, 235, 0.32) !important;
+      }
+      .tickets-sidebar .auto-reset-status .ar-time-input:focus {
+        border-color: #2563eb !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28), 0 0 13px rgba(37, 99, 235, 0.5) !important;
+      }
+      /* Значок часов скрыт, индикатор растянут на всё поле — клик открывает выбор времени */
+      .tickets-sidebar .auto-reset-status .ar-time-input::-webkit-calendar-picker-indicator {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+        margin: 0;
+      }
+      .tickets-sidebar .auto-reset-status .ar-time-input::-webkit-inner-spin-button { opacity: 0; }
+
+      /* Счётчики-карточки */
       .tickets-sidebar .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px !important;
+        margin: 0 !important;
+        padding: 12px 14px 4px !important;
+      }
+      .tickets-sidebar .stats .stat {
+        background: var(--soft2) !important;
+        border: 1px solid var(--line) !important;
+        border-radius: 9px;
+        padding: 8px 6px !important;
+        text-align: center;
+        transition: box-shadow 0.15s ease !important;
+      }
+      .tickets-sidebar .stats .stat .n {
+        font-size: 20px !important;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+        color: var(--text-strong);
+      }
+      .tickets-sidebar .stats .stat .l {
+        font-size: 10.5px !important;
+        color: var(--muted);
+        margin-top: 1px;
+      }
+      .tickets-sidebar .stats .stat.g { box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45), 0 0 9px rgba(16, 185, 129, 0.35) !important; }
+      .tickets-sidebar .stats .stat.g:hover { box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.65), 0 0 15px rgba(16, 185, 129, 0.55) !important; }
+      .tickets-sidebar .stats .stat.g .n { color: #10b981 !important; }
+      .tickets-sidebar .stats .stat.b { box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45), 0 0 9px rgba(59, 130, 246, 0.35) !important; }
+      .tickets-sidebar .stats .stat.b:hover { box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.65), 0 0 15px rgba(59, 130, 246, 0.55) !important; }
+      .tickets-sidebar .stats .stat.b .n { color: #3b82f6 !important; }
+      .tickets-sidebar .stats .stat.t { box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.45), 0 0 9px rgba(139, 92, 246, 0.35) !important; }
+      .tickets-sidebar .stats .stat.t:hover { box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.65), 0 0 15px rgba(139, 92, 246, 0.55) !important; }
+
+      /* Метрики */
+      .tickets-sidebar .metrics {
+        display: flex;
+        gap: 8px;
+        padding: 8px 14px 0;
+      }
+      .tickets-sidebar .metrics .metric {
+        flex: 1;
+        min-width: 0;
+        background: var(--soft2) !important;
+        border: 1px solid var(--line) !important;
+        border-radius: 9px;
+        padding: 7px 7px !important;
+        font-size: 11px;
+        color: var(--muted);
+        transition: box-shadow 0.15s ease !important;
+      }
+      .tickets-sidebar .metrics .metric .ml {
+        display: block;
+        font-size: 10.5px;
+        white-space: nowrap;
+      }
+      .tickets-sidebar .metrics .metric b {
+        display: block;
+        font-size: 14px !important;
+        font-weight: 700;
+        color: var(--text-strong);
+        font-variant-numeric: tabular-nums;
+        margin-top: 2px;
+      }
+      .tickets-sidebar .metrics .metric.p { box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.45), 0 0 9px rgba(6, 182, 212, 0.35) !important; }
+      .tickets-sidebar .metrics .metric.p:hover { box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.65), 0 0 15px rgba(6, 182, 212, 0.55) !important; }
+      .tickets-sidebar .metrics .metric.c { box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.45), 0 0 9px rgba(244, 63, 94, 0.35) !important; }
+      .tickets-sidebar .metrics .metric.c:hover { box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.65), 0 0 15px rgba(244, 63, 94, 0.55) !important; }
+
+      /* Группа полей ввода */
+      .tickets-sidebar .inputs {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 13px 14px 3px;
+      }
+
+      .tickets-sidebar input,
+      .tickets-sidebar textarea,
+      .tickets-sidebar select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 8px 10px !important;
+        font-size: 12.5px !important;
+        font-family: inherit;
+        border-radius: 8px;
+        margin-bottom: 0 !important;
+        border: 1px solid rgba(37, 99, 235, 0.65) !important;
+        background: var(--soft2) !important;
+        color: var(--text) !important;
+        outline: none;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.10), 0 0 6px rgba(37, 99, 235, 0.18) !important;
+        transition: box-shadow 0.15s ease, border-color 0.15s ease !important;
+      }
+      .tickets-sidebar input::placeholder,
+      .tickets-sidebar textarea::placeholder {
+        color: var(--faint) !important;
+        opacity: 1;
+      }
+      .tickets-sidebar input:hover,
+      .tickets-sidebar textarea:hover {
+        border-color: #2563eb !important;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18), 0 0 10px rgba(37, 99, 235, 0.32) !important;
+      }
+      .tickets-sidebar input:focus,
+      .tickets-sidebar textarea:focus {
+        background: var(--soft2) !important;
+        border-color: #2563eb !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28), 0 0 13px rgba(37, 99, 235, 0.5) !important;
+      }
+      .tickets-sidebar textarea {
+        height: 40px !important;
+        resize: none;
+      }
+
+      /* Часы / Минуты */
+      .tickets-sidebar .time-inputs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 0;
+      }
+      .tickets-sidebar .time-group { flex: 1; min-width: 0; }
+      .tickets-sidebar .time-group label {
+        font-size: 10px !important;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 4px !important;
+        color: var(--faint);
+        display: block;
+      }
+      .tickets-sidebar .time-group input {
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 0 !important;
+      }
+      .tickets-sidebar .time-group input::-webkit-inner-spin-button { opacity: 0; }
+
+      /* Кнопки действий */
+      .tickets-sidebar .buttons {
+        display: flex;
+        gap: 8px;
+        margin: 0;
+        padding: 9px 14px 6px;
+      }
+      .tickets-sidebar .buttons button {
+        padding: 8px 6px !important;
+        font-size: 12.5px !important;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .tickets-sidebar .buttons .primary {
+        background-color: #059669 !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.55), 0 0 10px rgba(16, 185, 129, 0.55) !important;
+      }
+      .tickets-sidebar .buttons .primary:hover {
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.7), 0 0 16px rgba(16, 185, 129, 0.75) !important;
+      }
+      .tickets-sidebar .buttons .warning {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.55), 0 0 10px rgba(59, 130, 246, 0.55) !important;
+      }
+      .tickets-sidebar .buttons .warning:hover {
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.7), 0 0 16px rgba(59, 130, 246, 0.75) !important;
+      }
+      .tickets-sidebar .buttons .danger {
+        flex: 0 0 40px;
+        width: 40px !important;
+        padding: 8px 4px !important;
+        font-size: 14px !important;
+        background-color: #be123c !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.55), 0 0 10px rgba(244, 63, 94, 0.55) !important;
+      }
+      .tickets-sidebar .buttons .danger:hover {
+        box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.7), 0 0 16px rgba(244, 63, 94, 0.75) !important;
+      }
+
+      /* Лента событий */
+      .tickets-sidebar .list .feed-h {
         display: flex;
         justify-content: space-between;
-        margin: 12px 0;
-        font-size: 11px !important;
-        color: #6b7280;
-      }
-      .tickets-sidebar .stats strong { color: #111827; font-size: 13px; }
-
-      .tickets-sidebar .performance,
-      .tickets-sidebar .closure-percent {
-        margin: 6px 0;
-        padding: 8px 10px;
-        background: #f9fafb;
-        border: 1px solid #f3f4f6;
-        border-radius: 5px;
-        font-size: 11px !important;
-        font-weight: 500;
-        color: #374151;
-      }
-
-      .tickets-sidebar .list h4 {
-        font-size: 11px !important;
+        align-items: center;
+        padding: 12px 14px 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
-        letter-spacing: 0.4px;
-        margin: 16px 0 8px 0;
-        color: #9ca3af;
+        color: var(--faint);
+        margin: 0;
       }
-
+      .tickets-sidebar .list .feed-h .cnt {
+        background: var(--soft) !important;
+        border-radius: 99px;
+        padding: 1px 8px;
+        font-size: 11px;
+        color: var(--muted);
+        font-weight: 600;
+        letter-spacing: 0;
+      }
       .tickets-sidebar .list ul {
         max-height: 180px !important;
         overflow-y: auto;
-        border: 1px solid #e5e7eb;
-        border-radius: 6px;
-        padding: 0;
+        border: none !important;
+        background: transparent !important;
+        border-radius: 0;
+        padding: 0 8px;
         margin: 0;
         list-style: none;
       }
-
       .tickets-sidebar .list li {
+        position: relative;
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 8px 7px !important;
+        padding-right: 24px !important;
+        font-size: 11.5px !important;
+        border-bottom: none !important;
+        border-radius: 8px;
+        color: var(--text);
+      }
+      .tickets-sidebar .list li + li {
+        border-top: 1px solid var(--line) !important;
+        border-radius: 0;
+      }
+      .tickets-sidebar .list li:hover {
+        background: var(--soft2) !important;
+        border-radius: 8px;
+        border-top-color: transparent !important;
+      }
+      .tickets-sidebar .list li:hover + li {
+        border-top-color: transparent !important;
+      }
+      .tickets-sidebar .list li .t {
+        font-size: 11px;
+        color: var(--faint);
+        font-family: ui-monospace, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+      .tickets-sidebar .list li .num {
+        font-weight: 600;
+        font-size: 12.5px;
+        color: var(--text);
+        flex-shrink: 0;
+      }
+      .tickets-sidebar .list li .cmt {
+        font-size: 11.5px;
+        color: var(--muted);
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Кнопка удаления записи */
+      .tickets-sidebar .list .entry-delete {
+        position: absolute;
+        right: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: auto !important;
+        display: block;
+        border: none !important;
+        background: transparent !important;
+        color: var(--faint);
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 1;
+        padding: 0 4px !important;
+        border-radius: 4px;
+        opacity: 0;
+        box-shadow: none !important;
+        transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease !important;
+      }
+      .tickets-sidebar .list li:hover .entry-delete { opacity: 1; }
+      .tickets-sidebar .list .entry-delete:hover {
+        color: #ef4444 !important;
+        background: rgba(239, 68, 68, 0.12) !important;
+      }
+
+      /* Футер */
+      .tickets-sidebar .footer-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 0;
+        padding: 6px 14px 16px;
+      }
+      .tickets-sidebar .footer-buttons button {
         padding: 8px 10px !important;
         font-size: 11px !important;
-        border-bottom: 1px solid #f3f4f6;
-        color: #4b5563;
+        font-weight: 600;
+        border-radius: 8px;
+        flex: 1;
+        background: var(--soft) !important;
+        color: var(--muted) !important;
+        border: 1px solid var(--line) !important;
+        transition: box-shadow 0.15s ease !important;
       }
-      .tickets-sidebar .list li:last-child { border-bottom: none; }
+      .tickets-sidebar .footer-buttons button.success {
+        box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.5), 0 0 9px rgba(16, 185, 129, 0.42) !important;
+      }
+      .tickets-sidebar .footer-buttons button.success:hover {
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.68), 0 0 15px rgba(16, 185, 129, 0.6) !important;
+      }
+      .tickets-sidebar .footer-buttons button.accent:not(.copy-report) {
+        box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.5), 0 0 9px rgba(244, 63, 94, 0.42) !important;
+      }
+      .tickets-sidebar .footer-buttons button.accent:not(.copy-report):hover {
+        box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.68), 0 0 15px rgba(244, 63, 94, 0.6) !important;
+      }
+      .tickets-sidebar .footer-buttons .copy-report {
+        flex: 1 1 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        background: #2563eb !important;
+        color: #ffffff !important;
+        border-color: #2563eb !important;
+        box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.55), 0 0 10px rgba(37, 99, 235, 0.55) !important;
+      }
+      .tickets-sidebar .footer-buttons .copy-report:hover {
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.7), 0 0 16px rgba(37, 99, 235, 0.75) !important;
+      }
+      .tickets-sidebar .footer-buttons .copy-report img {
+        width: 12px;
+        height: 12px;
+      }
+      .tickets-sidebar .footer-buttons .copy-report .lbl {
+        display: inline-block;
+      }
 
       /* ==========================================================================
          5. ТЕМНАЯ ТЕМА
          ========================================================================== */
       .tickets-sidebar.dark-theme {
-        background: #1a1a1a !important;
+        background: #16181d !important;
         color: #e5e7eb !important;
         border-right: 1px solid #444 !important;
-      }
-
-      .tickets-sidebar.dark-theme .tickets-header h3 { 
-        color: #fff !important; 
-      }
-
-      .tickets-sidebar.dark-theme .date-row {
-        border-color: #333 !important;
-        color: #9ca3af !important;
-      }
-
-      .tickets-sidebar.dark-theme .date-row strong { 
-        color: #fff !important; 
-      }
-
-      .tickets-sidebar.dark-theme input,
-      .tickets-sidebar.dark-theme textarea,
-      .tickets-sidebar.dark-theme select {
-        background: #2a2a2a !important;
-        border-color: #444 !important;
-        color: #fff !important;
-      }
-
-      .tickets-sidebar.dark-theme input::placeholder,
-      .tickets-sidebar.dark-theme textarea::placeholder { 
-        color: #888 !important; 
-      }
-
-      .tickets-sidebar.dark-theme .time-group label {
-        color: #9ca3af !important;
-      }
-
-      .tickets-sidebar.dark-theme .performance,
-      .tickets-sidebar.dark-theme .closure-percent {
-        background: #2a2a2a !important;
-        border-color: #333 !important;
-        color: #d1d5db !important;
-      }
-
-      .tickets-sidebar.dark-theme .stats {
-        color: #9ca3af !important;
-      }
-
-      .tickets-sidebar.dark-theme .stats strong {
-        color: #fff !important;
-      }
-
-      .tickets-sidebar.dark-theme .list h4 {
-        color: #6b7280 !important;
-      }
-
-      .tickets-sidebar.dark-theme .list ul { 
-        border-color: #333 !important; 
-        background: #222 !important;
-      }
-
-      .tickets-sidebar.dark-theme .list li { 
-        border-color: #333 !important; 
-        color: #d1d5db !important; 
-      }
-
-      /* Кнопки в тёмной теме (прозрачные с обводкой) */
-      .tickets-sidebar.dark-theme button.primary { 
-        background-color: transparent !important; 
-        border: 1px solid #10b981 !important; 
-        color: #10b981 !important; 
-      }
-      .tickets-sidebar.dark-theme button.primary:hover { 
-        background-color: rgba(16, 185, 129, 0.15) !important;
-      }
-
-      .tickets-sidebar.dark-theme button.warning { 
-        background-color: transparent !important; 
-        border: 1px solid #fbbf24 !important; 
-        color: #fbbf24 !important; 
-      }
-      .tickets-sidebar.dark-theme button.warning:hover { 
-        background-color: rgba(251, 191, 36, 0.1) !important; 
-      }
-
-      .tickets-sidebar.dark-theme button.danger { 
-        border: 1px solid #f87171 !important; 
-        color: #f87171 !important; 
-      }
-      .tickets-sidebar.dark-theme button.danger:hover { 
-        background-color: rgba(248, 113, 113, 0.1) !important; 
-      }
-
-      .tickets-sidebar.dark-theme button.success {
-        background-color: #10b981 !important;
-        color: white !important;
-      }
-      .tickets-sidebar.dark-theme button.success:hover { 
-        background-color: #059669 !important; 
-      }
-
-      .tickets-sidebar.dark-theme button.accent {
-        background-color: #333 !important;
-        color: #e5e7eb !important;
-      }
-      .tickets-sidebar.dark-theme button.accent:hover {
-        background-color: #444 !important;
-        color: #fff !important;
-      }
-
-      .tickets-sidebar.dark-theme .tickets-close-btn {
-        color: #6b7280 !important;
-      }
-      .tickets-sidebar.dark-theme .tickets-close-btn:hover {
-        color: #fff !important;
+        --line: #2a2e36;
+        --muted: #9ca3af;
+        --faint: #6b7280;
+        --soft: #1f232b;
+        --soft2: #1a1d23;
+        --text: #e5e7eb;
+        --text-strong: #f3f4f6;
       }
 
       /* ==========================================================================
@@ -604,46 +743,6 @@
 
       .tickets-sidebar.dark-theme .list ul::-webkit-scrollbar-thumb {
         background: #4b5563;
-      }
-
-      /* Автосброс в сайдбаре */
-      .tickets-sidebar .auto-reset-status {
-        display: none; align-items: center; gap: 8px;
-        padding: 7px 10px; margin-bottom: 10px;
-        background: #f9fafb; border: 1px solid #e5e7eb;
-        border-radius: 5px; font-size: 11px !important;
-        color: #6b7280; font-weight: 400;
-      }
-      .tickets-sidebar .auto-reset-status.visible { display: flex; }
-      .tickets-sidebar .auto-reset-status .ar-dot {
-        width: 7px; height: 7px; border-radius: 50%;
-        background: #2563eb; flex-shrink: 0;
-      }
-      .tickets-sidebar .auto-reset-status .ar-time-input {
-        margin-left: auto;
-        width: 80px;
-        padding: 3px 4px;
-        border: 1px solid #d1d5db;
-        border-radius: 4px;
-        background: #fff;
-        color: #1f2937;
-        font-size: 11px !important;
-        font-family: ui-monospace, Menlo, monospace;
-        font-variant-numeric: tabular-nums;
-        text-align: center;
-        margin-bottom: 0 !important;
-      }
-      .tickets-sidebar .auto-reset-status .ar-time-input:focus {
-        outline: none;
-        border-color: #2563eb;
-        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
-      }
-      .tickets-sidebar.dark-theme .auto-reset-status {
-        background: #2a2a2a; border-color: #444; color: #9ca3af;
-      }
-      .tickets-sidebar.dark-theme .auto-reset-status .ar-dot { background: #3b82f6; }
-      .tickets-sidebar.dark-theme .auto-reset-status .ar-time-input {
-        background: #1a1a1a; border-color: #444; color: #f3f4f6;
       }
     `;
     document.head.appendChild(style);
@@ -690,7 +789,8 @@
       perc: $('sidebar-closurePercent'),
       h: $('sidebar-workHours'),
       m: $('sidebar-workMinutes'),
-      date: $('sidebar-currentDate')
+      date: $('sidebar-currentDate'),
+      count: $('sidebar-entriesCount')
     };
 
     if (!els.list) return;
@@ -700,10 +800,13 @@
 
     if (els.date) els.date.textContent = activeWorkingDate;
 
-    els.list.innerHTML = entries.map(e => `
-      <li>
-        <strong>${e.time}</strong> ${e.type === 'closed' ? '✅' : '🚗'} 
-        ${e.number ? `№${e.number}` : ''} ${e.comment ? `— ${e.comment}` : ''}
+    els.list.innerHTML = entries.map((e, i) => `
+      <li data-index="${i}" data-id="${e.id || ''}">
+        <span class="t">${e.time}</span>
+        ${e.type === 'closed' ? '✅' : '🚗'}
+        ${e.number ? `<span class="num">№${e.number}</span>` : ''}
+        ${e.comment ? `<span class="cmt" title="${e.comment}">— ${e.comment}</span>` : ''}
+        <button type="button" class="entry-delete" title="Удалить запись" aria-label="Удалить запись">×</button>
       </li>
     `).join('') || '<li>Заявок пока нет</li>';
     els.list.scrollTop = els.list.scrollHeight;
@@ -713,6 +816,7 @@
     els.closed.textContent = closedCount;
     els.field.textContent = entries.filter(e => e.type === 'field').length;
     els.total.textContent = totalCount;
+    if (els.count) els.count.textContent = totalCount;
 
     if (document.activeElement !== els.h) els.h.value = hours;
     if (document.activeElement !== els.m) els.m.value = minutes;
@@ -722,14 +826,13 @@
       const lunch = totalH >= 12 ? 1.75 : 0.75;
       const workTime = totalH - lunch;
       const perf = workTime > 0 ? (totalCount / workTime).toFixed(2) : 0;
-      // Формат как в старой версии: "Производительность: 4.39 (за 12ч 10м)"
-      els.perf.textContent = `Производительность: ${perf} (за ${hours}ч ${minutes}м)`;
+      els.perf.textContent = perf;
     } else {
-      els.perf.textContent = 'Производительность: —';
+      els.perf.textContent = '—';
     }
 
     const perc = totalCount > 0 ? ((closedCount / totalCount) * 100).toFixed(2) : 0;
-    els.perc.textContent = `Процент закрытия: ${perc}%`;
+    els.perc.textContent = `${perc}%`;
   };
 
   // ==================== ЛОГИКА ====================
@@ -765,7 +868,7 @@
       );
       if (exists) return alert('Уже добавлено');
 
-      allData[today].entries.push({ time: getTimeStr(), type, number: num, comment: com });
+      allData[today].entries.push({ id: genId(), time: getTimeStr(), type, number: num, comment: com });
       trackEvent(type === 'closed' ? 'accounting_entry_closed' : 'accounting_entry_field');
       await chrome.storage.local.set({ requestsByDate: allData });
       
@@ -780,6 +883,68 @@
       if (allData[today]?.entries?.length) {
         allData[today].entries.pop();
         await chrome.storage.local.set({ requestsByDate: allData });
+      }
+    },
+
+    removeEntry: async (index, id) => {
+      const today = activeWorkingDate;
+      const res = await chrome.storage.local.get(['requestsByDate']);
+      const allData = res.requestsByDate || {};
+      const entries = allData[today] ? allData[today].entries : [];
+      if (!entries.length) return;
+      let idx = -1;
+      if (id) idx = entries.findIndex(e => e.id === id);
+      if (idx === -1 && index >= 0 && index < entries.length) idx = index;
+      if (idx === -1) return;
+      entries.splice(idx, 1);
+      await chrome.storage.local.set({ requestsByDate: allData });
+      trackEvent('accounting_entry_delete');
+    },
+
+    copyReport: async () => {
+      const today = activeWorkingDate;
+      const res = await chrome.storage.local.get(['requestsByDate']);
+      const dayData = res.requestsByDate?.[today] || { entries: [], hours: 0, minutes: 0 };
+      const entries = dayData.entries || [];
+      const closed = entries.filter(e => e.type === 'closed').length;
+      const field  = entries.filter(e => e.type === 'field').length;
+      const h = parseInt(dayData.hours || 0, 10);
+      const m = parseInt(dayData.minutes || 0, 10);
+      const totalH = h + (m / 60);
+      let perf = '0.00';
+      if (totalH > 0) {
+        const lunch = totalH >= 12 ? 1.75 : 0.75;
+        const work = totalH - lunch;
+        perf = work > 0 ? (entries.length / work).toFixed(2) : '0.00';
+      }
+      const perc = entries.length > 0 ? ((closed / entries.length) * 100).toFixed(1) : '0.0';
+      const text = `✅ Закрыто: ${closed}\n🚗 На выезд: ${field}\n📊 Всего: ${entries.length}\nПроизводительность: ${perf} (за ${h}ч ${m}м)\n% закрытия: ${perc}%`;
+
+      const lbl = document.querySelector('#sidebar-copyReport .lbl');
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch (err) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) { ok = false; }
+      }
+      if (ok) {
+        if (lbl) {
+          lbl.textContent = 'Скопировано! ✓';
+          setTimeout(() => { lbl.textContent = 'Копировать отчет'; }, 2000);
+        }
+        trackEvent('accounting_report_copy');
+      } else {
+        alert('Не удалось скопировать отчет');
       }
     },
 
@@ -830,7 +995,16 @@
       dayData.entries.forEach(e => {
         csv += `${today};${e.time};${e.type==='closed'?'Закрыто':'Выезд'};${e.number};${e.comment}\n`;
       });
-      const perfText = $('sidebar-performance').textContent;
+      const h = parseInt(dayData.hours || 0, 10);
+      const m = parseInt(dayData.minutes || 0, 10);
+      const totalH = h + (m / 60);
+      let perfText = 'Производительность: —';
+      if (totalH > 0) {
+        const lunch = totalH >= 12 ? 1.75 : 0.75;
+        const workTime = totalH - lunch;
+        const perf = workTime > 0 ? (entries.length / workTime).toFixed(2) : 0;
+        perfText = `Производительность: ${perf} (за ${h}ч ${m}м)`;
+      }
       csv += `\n;;ИТОГО;;\n;;Всего;${dayData.entries.length};\n;;Отработано;${$('sidebar-workHours').value}ч ${$('sidebar-workMinutes').value}м;\n;;${perfText};`;
 
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -893,34 +1067,42 @@
           <h3>📊 Учет заявок</h3>
           <button class="tickets-close-btn">&times;</button>
         </div>
-        <div class="date-row"><span>Дата:</span> <strong id="sidebar-currentDate">...</strong></div>
+        <div class="date-row"><span>Дата смены</span> <strong id="sidebar-currentDate">...</strong></div>
         <div class="auto-reset-status" id="sidebar-autoResetStatus">
           <span class="ar-dot"></span>
           <span class="ar-text">Автосброс в</span>
           <input type="time" class="ar-time-input" id="sidebar-autoResetTime" value="03:00">
         </div>
-        <input type="text" id="sidebar-ticketNumber" placeholder="Номер заявки">
-        <textarea id="sidebar-ticketComment" placeholder="Комментарий (необязательно)"></textarea>
-        <div class="time-inputs">
-          <div class="time-group"><label>Часы</label><input type="number" id="sidebar-workHours" min="0" max="24" value="0"></div>
-          <div class="time-group"><label>Минуты</label><input type="number" id="sidebar-workMinutes" min="0" max="59" value="0"></div>
+        <div class="stats">
+          <div class="stat g"><div class="n" id="sidebar-countClosed">0</div><div class="l">Закрыто</div></div>
+          <div class="stat b"><div class="n" id="sidebar-countField">0</div><div class="l">На выезд</div></div>
+          <div class="stat t"><div class="n" id="sidebar-countTotal">0</div><div class="l">Всего</div></div>
+        </div>
+        <div class="metrics">
+          <div class="metric p"><span class="ml">Производительность</span><b id="sidebar-performance">—</b></div>
+          <div class="metric c"><span class="ml">% закрытия</span><b id="sidebar-closurePercent">0%</b></div>
+        </div>
+        <div class="inputs">
+          <input type="text" id="sidebar-ticketNumber" placeholder="Номер заявки">
+          <textarea id="sidebar-ticketComment" placeholder="Комментарий (необязательно)"></textarea>
+          <div class="time-inputs">
+            <div class="time-group"><label>Часы</label><input type="number" id="sidebar-workHours" min="0" max="24" value="0"></div>
+            <div class="time-group"><label>Минуты</label><input type="number" id="sidebar-workMinutes" min="0" max="59" value="0"></div>
+          </div>
         </div>
         <div class="buttons">
           <button id="sidebar-addClosed" class="primary">✅ Закрыто</button>
           <button id="sidebar-addField" class="warning">🚗 На выезд</button>
-          <button id="sidebar-removeLast" class="danger">🗑️ Удалить</button>
+          <button id="sidebar-removeLast" class="danger" title="Удалить последнюю" aria-label="Удалить последнюю">🗑</button>
         </div>
-        <div class="stats">
-          <div>✅ Закрыто: <strong id="sidebar-countClosed">0</strong></div>
-          <div>🚗 На выезд: <strong id="sidebar-countField">0</strong></div>
-          <div>📊 Всего: <strong id="sidebar-countTotal">0</strong></div>
+        <div class="list">
+          <div class="feed-h"><span>Лента событий</span><span class="cnt" id="sidebar-entriesCount">0</span></div>
+          <ul id="sidebar-entries"><li>Загрузка...</li></ul>
         </div>
-        <div class="performance" id="sidebar-performance">Производительность: —</div>
-        <div class="closure-percent" id="sidebar-closurePercent">Процент закрытия: 0%</div>
-        <div class="list"><h4>📋 Лента событий:</h4><ul id="sidebar-entries"><li>Загрузка...</li></ul></div>
         <div class="footer-buttons">
           <button id="sidebar-startNewDay" class="success">🔄 Новый день</button>
           <button id="sidebar-finishDay" class="accent">📥 Скачать отчет</button>
+          <button id="sidebar-copyReport" class="accent copy-report"><img id="sidebar-copyIcon" src="${chrome.runtime.getURL('icons/copy_white.png')}" alt=""><span class="lbl">Копировать отчет</span></button>
         </div>
       </div>
     `);
@@ -932,6 +1114,14 @@
     $('sidebar-workMinutes').oninput = Logic.saveTime;
     $('sidebar-startNewDay').onclick = Logic.newDay;
     $('sidebar-finishDay').onclick = Logic.exportCSV;
+    $('sidebar-copyReport').onclick = Logic.copyReport;
+    $('sidebar-entries').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.entry-delete');
+      if (!btn) return;
+      const li = btn.closest('li');
+      if (!li) return;
+      Logic.removeEntry(parseInt(li.dataset.index, 10) || 0, li.dataset.id || '');
+    });
 
     const toggleBtn = document.querySelector('.tickets-toggle-btn');
     const sidebar = document.querySelector('.tickets-sidebar');

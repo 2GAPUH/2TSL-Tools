@@ -8,7 +8,7 @@ const VOLGA_HELP_URL = 'https://volgahelp.ru/tag_api/comments/';
 const COMMENT_BUILDER_POPUP_NAME = 'tsl-comment-builder';
 const DEFAULT_COMMENT_BUILDER_POPUP = { width: 960, height: 900 };
 
-let settings = { omnichatTemplates: true, ttmButton: true, accountingPanel: true, grafanaSSH: true, reminder: true, ttmOnyma: true, ttmSipal: true, ttmCommentBuilder: true, omnichatTTMLinks: true, ttmAgoTags: true, ttmAgoAutoTime: true, ttmAgoDelayMinutes: 120, ttmPickupAuto: true, ttmPickupCommentText: 'Принята в работу', darkMode: false };
+let settings = { omnichatTemplates: true, ttmButton: true, accountingPanel: true, grafanaSSH: true, reminder: true, ttmOnyma: true, ttmSipal: true, ttmCommentBuilder: true, ttmQuickAccounting: true, omnichatTTMLinks: true, ttmAgoTags: true, ttmAgoAutoTime: true, ttmAgoDelayMinutes: 120, ttmPickupAuto: true, ttmPickupCommentText: 'Принята в работу', darkMode: false };
 let isButtonAdded = false;
 let settingsLoaded = false;
 let lastUrl = window.location.href;
@@ -1420,6 +1420,7 @@ function tryAddButton() {
   addOnymaButtonToQuickAccess();
   addSipalButtonToQuickAccess();
   addCommentBuilderButtons();
+  addQuickAccountingButtons();
 }
 
 // ==================== ОТСЛЕЖИВАНИЕ SPA НАВИГАЦИИ ====================
@@ -1901,10 +1902,117 @@ document.addEventListener('click', onAgoOptionClick, true);
 document.addEventListener('click', onAgoExecuteClick, true);
 document.addEventListener('click', onPickupClick, true);
 
+// ==================== БЫСТРОЕ ДОБАВЛЕНИЕ В УЧЁТ ЗАЯВОК ====================
+function quickAcctPad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function quickAcctTodayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${quickAcctPad2(d.getMonth() + 1)}-${quickAcctPad2(d.getDate())}`;
+}
+
+function quickAcctTimeStr() {
+  const d = new Date();
+  return `${quickAcctPad2(d.getHours())}:${quickAcctPad2(d.getMinutes())}:${quickAcctPad2(d.getSeconds())}`;
+}
+
+function quickAcctGenId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function getQuickAccountingHeader() {
+  return document.querySelector('[data-qa-id*="-tasks-"][data-qa-id$="-header-number"]');
+}
+
+// Номер заявки из шапки, исключая наши кнопки (они вложены внутрь элемента шапки)
+function readQuickAccountingNumber(header) {
+  const clone = header.cloneNode(true);
+  clone.querySelectorAll('#tsl-quick-accounting').forEach((el) => el.remove());
+  return clone.textContent.trim();
+}
+
+function removeQuickAccountingButtons() {
+  document.querySelectorAll('#tsl-quick-accounting').forEach((el) => el.remove());
+}
+
+function addQuickAccountingButtons() {
+  if (settings.ttmQuickAccounting === false) {
+    removeQuickAccountingButtons();
+    return;
+  }
+  const header = getQuickAccountingHeader();
+  if (!header) return;
+  if (header.querySelector('#tsl-quick-accounting')) return;
+
+  const container = document.createElement('div');
+  container.id = 'tsl-quick-accounting';
+  container.style.cssText = 'display:inline-flex; gap:8px; margin-left:12px; vertical-align:middle;';
+
+  const makeButton = (label, type, color) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.style.cssText = 'padding:4px 10px; border:none; border-radius:4px; font-size:12px; font-weight:bold; cursor:pointer; color:white; transition:filter 0.2s ease-in-out, background 0.2s;';
+    btn.style.background = color;
+    btn.addEventListener('mouseenter', () => { btn.style.filter = 'brightness(0.85)'; });
+    btn.addEventListener('mouseleave', () => { btn.style.filter = ''; });
+    btn.addEventListener('click', () => quickAccountingAdd(type, btn, color, header));
+    return btn;
+  };
+
+  container.appendChild(makeButton('Закрыто', 'closed', '#6d9e72'));
+  container.appendChild(makeButton('На выезд', 'field', '#4699c7'));
+  header.appendChild(container);
+}
+
+function quickAccountingAdd(type, btn, originalColor, header) {
+  const number = readQuickAccountingNumber(header);
+  if (!number) return;
+  if (btn.dataset.busy === '1') return;
+  btn.dataset.busy = '1';
+
+  const originalText = btn.textContent;
+  const showFeedback = (text, bg) => {
+    btn.textContent = text;
+    if (bg) btn.style.background = bg;
+    setTimeout(() => {
+      btn.textContent = originalText;
+      btn.style.background = originalColor;
+      btn.dataset.busy = '';
+    }, 2000);
+  };
+
+  chrome.storage.local.get(['requestsByDate', 'currentWorkingDate'], (res) => {
+    const allData = res.requestsByDate || {};
+    const day = res.currentWorkingDate || quickAcctTodayStr();
+    if (!allData[day]) allData[day] = { entries: [], hours: 0, minutes: 0 };
+
+    // Дубль — номер + статус (как в popup и в боковой панели)
+    const exists = allData[day].entries.some((e) => e.number === number && e.type === type);
+    if (exists) {
+      showFeedback('Уже добавлено! ⚠️', '#f9913a');
+      return;
+    }
+
+    allData[day].entries.push({
+      id: quickAcctGenId(),
+      time: quickAcctTimeStr(),
+      type,
+      number,
+      comment: ''
+    });
+    trackEvent(type === 'closed' ? 'accounting_entry_closed' : 'accounting_entry_field');
+    chrome.storage.local.set({ requestsByDate: allData }, () => {
+      showFeedback('Добавлено! ✔️', null);
+    });
+  });
+}
+
 // ==================== ИНИЦИАЛИЗАЦИЯ ====================
 function init() {
   chrome.storage.local.get(['settings'], (result) => {
-    settings = result.settings || { omnichatTemplates: true, ttmButton: true, accountingPanel: true, grafanaSSH: true, reminder: true, ttmOnyma: true, ttmSipal: true, ttmCommentBuilder: true, omnichatTTMLinks: true, darkMode: false };
+    settings = result.settings || { omnichatTemplates: true, ttmButton: true, accountingPanel: true, grafanaSSH: true, reminder: true, ttmOnyma: true, ttmSipal: true, ttmCommentBuilder: true, ttmQuickAccounting: true, omnichatTTMLinks: true, darkMode: false };
     settingsLoaded = true;
     scheduleAgoReasonScan();
     
@@ -2021,6 +2129,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
         addCommentBuilderButtons();
       }
     }
+
+    // Обработка изменения ttmQuickAccounting
+    if (oldSettings.ttmQuickAccounting !== settings.ttmQuickAccounting) {
+      if (settings.ttmQuickAccounting === false) {
+        removeQuickAccountingButtons();
+      } else {
+        addQuickAccountingButtons();
+      }
+    }
   }
 });
 
@@ -2034,6 +2151,7 @@ const observer = new MutationObserver(() => {
       addSipalButtonToQuickAccess();
     }
     addCommentBuilderButtons();
+    addQuickAccountingButtons();
     scheduleAgoReasonScan();
   }
 });

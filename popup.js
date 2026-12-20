@@ -100,6 +100,7 @@ let settings = {
   ttmCommentBuilder: true,
   ttmCommentBuilderAutofill: true,
   ttmCommentBuilderSnippets: true,
+  ttmQuickAccounting: true,
   ttmAgoTags: true,
   ttmAgoAutoTime: true,
   ttmAgoDelayMinutes: 120,
@@ -183,6 +184,7 @@ const settingTtmAgoDelayRow = document.getElementById('settingTtmAgoDelayRow');
 const settingTtmPickupAuto = document.getElementById('settingTtmPickupAuto');
 const settingTtmPickupCommentText = document.getElementById('settingTtmPickupCommentText');
 const settingTtmPickupTextRow = document.getElementById('settingTtmPickupTextRow');
+const settingTtmQuickAccounting = document.getElementById('settingTtmQuickAccounting');
 const settingDarkMode = document.getElementById('settingDarkMode');
 const settingArgusDarkTheme = document.getElementById('settingArgusDarkTheme');
 const settingAxirosDarkTheme = document.getElementById('settingAxirosDarkTheme');
@@ -240,6 +242,7 @@ const ticketEls = {
   entries: document.getElementById("entries"),
   finishDay: document.getElementById("finishDay"),
   startNewDay: document.getElementById("startNewDay"),
+  copyReport: document.getElementById('copyReport'),
   performance: document.getElementById("performance"),
   closurePercent: document.getElementById("closurePercent")
 };
@@ -833,6 +836,7 @@ function loadAllData() {
       ttmCommentBuilder: true,
       ttmCommentBuilderAutofill: true,
       ttmCommentBuilderSnippets: true,
+      ttmQuickAccounting: true,
       omnichatTTMLinks: true,
       omnichatScrollToAppeal: true,
       darkMode: false,
@@ -845,6 +849,7 @@ function loadAllData() {
     if (settings.epdSwitchModel === undefined) settings.epdSwitchModel = true;
     if (settings.ttmCommentBuilderAutofill === undefined) settings.ttmCommentBuilderAutofill = true;
     if (settings.ttmCommentBuilderSnippets === undefined) settings.ttmCommentBuilderSnippets = true;
+    if (settings.ttmQuickAccounting === undefined) settings.ttmQuickAccounting = true;
     if (settings.ttmAgoTags === undefined) settings.ttmAgoTags = true;
     if (settings.ttmAgoAutoTime === undefined) settings.ttmAgoAutoTime = true;
     if (settings.ttmAgoDelayMinutes === undefined) settings.ttmAgoDelayMinutes = 120;
@@ -1015,6 +1020,7 @@ function applySettings() {
       ? settings.ttmPickupCommentText
       : 'Принята в работу';
   }
+  if (settingTtmQuickAccounting) settingTtmQuickAccounting.checked = settings.ttmQuickAccounting !== false;
   updateCommentBuilderDependentToggles();
   updateAgoTimeDependentToggles();
   updatePickupDependentToggles();
@@ -1099,6 +1105,7 @@ bindSettingToggle(settingReminder, 'reminder');
 bindSettingToggle(settingTTMOnyma, 'ttmOnyma');
 bindSettingToggle(settingTTMSipal, 'ttmSipal');
 bindSettingToggle(settingTTMCommentBuilder, 'ttmCommentBuilder');
+if (settingTtmQuickAccounting) bindSettingToggle(settingTtmQuickAccounting, 'ttmQuickAccounting');
 if (settingTTMCommentBuilderAutofill) {
   bindSettingToggle(settingTTMCommentBuilderAutofill, 'ttmCommentBuilderAutofill');
 }
@@ -1762,20 +1769,21 @@ function updateTicketsUI(date, data) {
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
-  ul.innerHTML = entries.map(e => {
+  ul.innerHTML = entries.map((e, i) => {
     const isClosed = e.type === 'closed';
     const badgeClass = isClosed ? 'closed' : 'field';
     const badgeText  = isClosed ? 'Закрыто' : 'Выезд';
     const num  = e.number ? '#' + esc(e.number) : '';
     const com  = e.comment ? '<span class="entry-comment">' + esc(e.comment) + '</span>' : '';
     return (
-      '<li class="entry" data-type="' + e.type + '">' +
+      '<li class="entry" data-type="' + e.type + '" data-index="' + i + '" data-id="' + esc(e.id || '') + '">' +
         '<span class="entry-time">' + esc(e.time) + '</span>' +
         '<span class="entry-badge ' + badgeClass + '">' + badgeText + '</span>' +
         '<span class="entry-body">' +
           (num ? '<span class="entry-number">' + num + '</span>' : '') +
           com +
         '</span>' +
+        '<button type="button" class="entry-delete" title="Удалить запись" aria-label="Удалить запись">×</button>' +
       '</li>'
     );
   }).join('');
@@ -1798,11 +1806,77 @@ async function addTicketEntry(type) {
   
   if (exists) return alert('Уже добавлено');
   
-  allData[today].entries.push({ time: getTimeStr(), type, number: num, comment: com });
+  allData[today].entries.push({ id: generateId(), time: getTimeStr(), type, number: num, comment: com });
   trackEvent(type === 'closed' ? 'accounting_entry_closed' : 'accounting_entry_field');
   await chrome.storage.local.set({ requestsByDate: allData });
   ticketEls.ticketNumber.value = '';
   ticketEls.ticketComment.value = '';
+}
+
+// Текстовый отчёт по смене (без markdown, с эмодзи)
+function buildAccountingReportText(dayData) {
+  const entries = dayData.entries || [];
+  const closed = entries.filter(e => e.type === 'closed').length;
+  const field  = entries.filter(e => e.type === 'field').length;
+  const h = parseInt(dayData.hours || 0, 10);
+  const m = parseInt(dayData.minutes || 0, 10);
+  const totalH = h + (m / 60);
+  let perf = '0.00';
+  if (totalH > 0) {
+    const lunch = totalH >= 12 ? 1.75 : 0.75;
+    const work = totalH - lunch;
+    perf = work > 0 ? (entries.length / work).toFixed(2) : '0.00';
+  }
+  const perc = entries.length > 0 ? ((closed / entries.length) * 100).toFixed(1) : '0.0';
+  return `✅ Закрыто: ${closed}\n🚗 На выезд: ${field}\n📊 Всего: ${entries.length}\nПроизводительность: ${perf} (за ${h}ч ${m}м)\n% закрытия: ${perc}%`;
+}
+
+async function copyAccountingReport() {
+  const today = activeWorkingDate;
+  const res = await chrome.storage.local.get(['requestsByDate']);
+  const dayData = (res.requestsByDate && res.requestsByDate[today]) || { entries: [], hours: 0, minutes: 0 };
+  const text = buildAccountingReportText(dayData);
+  const lbl = ticketEls.copyReport ? ticketEls.copyReport.querySelector('.lbl') : null;
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch (err) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) { ok = false; }
+  }
+  if (ok) {
+    if (lbl) {
+      lbl.textContent = 'Скопировано! ✓';
+      setTimeout(() => { lbl.textContent = 'Скопировать отчёт'; }, 2000);
+    }
+    trackEvent('accounting_report_copy');
+  } else {
+    alert('Не удалось скопировать отчёт');
+  }
+}
+
+async function removeTicketEntryAt(index, id) {
+  const today = activeWorkingDate;
+  const res = await chrome.storage.local.get(['requestsByDate']);
+  const allData = res.requestsByDate || {};
+  const entries = allData[today] ? allData[today].entries : [];
+  if (!entries.length) return;
+  let idx = -1;
+  if (id) idx = entries.findIndex(e => e.id === id);
+  if (idx === -1 && index >= 0 && index < entries.length) idx = index;
+  if (idx === -1) return;
+  entries.splice(idx, 1);
+  await chrome.storage.local.set({ requestsByDate: allData });
+  trackEvent('accounting_entry_delete');
 }
 
 async function removeLastTicketEntry() {
@@ -1892,6 +1966,14 @@ ticketEls.startNewDay.onclick = startNewDay;
 ticketEls.finishDay.onclick = finishDay;
 ticketEls.workHours.oninput = saveTicketTime;
 ticketEls.workMinutes.oninput = saveTicketTime;
+if (ticketEls.copyReport) ticketEls.copyReport.onclick = copyAccountingReport;
+ticketEls.entries.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('.entry-delete');
+  if (!btn) return;
+  const li = btn.closest('li');
+  if (!li) return;
+  removeTicketEntryAt(parseInt(li.dataset.index, 10) || 0, li.dataset.id || '');
+});
 
 // ==================== ШАБЛОНЫ ====================
 function getTemplateReorderMode() {

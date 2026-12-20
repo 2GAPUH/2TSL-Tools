@@ -80,6 +80,7 @@
       min-height: 0;
       overflow: hidden;
       position: relative;
+      margin-right: -6px;
     }
 
     /* Табы */
@@ -154,10 +155,12 @@
       scrollbar-gutter: stable;
       box-sizing: border-box;
       padding-bottom: 4px;
+      padding-right: 6px;
     }
 
     .tab-content > .header {
       flex-shrink: 0;
+      margin-right: 6px;
     }
 
     body.popup-resizing,
@@ -1510,6 +1513,13 @@
       display: block; color: var(--text-muted); font-size: calc(11.5px * var(--font-scale));
       margin-top: 2px; word-break: break-word;
     }
+    .entry-delete {
+      border: none; background: transparent; color: var(--text-muted);
+      cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px;
+      border-radius: 4px; margin-left: auto; flex-shrink: 0; opacity: 0.6;
+      font-family: Arial, sans-serif;
+    }
+    .entry-delete:hover { opacity: 1; color: var(--danger); background: rgba(220, 53, 69, 0.12); }
     .list li.entry-empty {
       text-align: center; color: var(--text-muted); font-style: normal;
       padding: 22px 12px; font-size: calc(12.5px * var(--font-scale));
@@ -1519,6 +1529,8 @@
       margin-top: 14px; margin-bottom: 10px;
     }
     .footer-buttons button { width: 100%; }
+    .footer-buttons .btn-wide { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .footer-buttons .btn-icon { width: 14px; height: 14px; }
 
     /* Автосброс — минималистичный индикатор без пульсации */
     .auto-reset-status {
@@ -1867,6 +1879,7 @@
     <div class="footer-buttons">
       <button id="startNewDay" class="success" type="button">Новая смена</button>
       <button id="finishDay" class="accent" type="button">Скачать отчёт</button>
+      <button id="copyReport" class="accent btn-wide" type="button"><img class="btn-icon" data-icon="copy" src="" alt=""><span class="lbl">Скопировать отчёт</span></button>
     </div>
     </div>
   </div>
@@ -2065,6 +2078,16 @@
               <button type="button" class="setting-help" aria-label="Пояснение" data-help="Пишется в пустой комментарий">?</button>
             </div>
             <input type="text" id="settingTtmPickupCommentText" class="ttm-text-input" value="Принята в работу" maxlength="500">
+          </div>
+          <div class="setting-item compact">
+            <div class="setting-name">
+              <span class="setting-label">Быстрое добавление в учёт</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Кнопки «Закрыто» и «На выезд» на странице заявки TTM">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTtmQuickAccounting" checked>
+              <span class="toggle-slider"></span>
+            </label>
           </div>
         </div>
       </div>
