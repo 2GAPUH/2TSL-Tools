@@ -63,14 +63,16 @@ echo [OK] Version: %VERSION%
 
 rem --- Paths ---
 set "OUT_DIR=%~dp0dist"
-set "STAGE_DIR=%OUT_DIR%\_stage"
-set "ZIP_NAME=2TSL-toolbox-v%VERSION%.zip"
-set "ZIP_PATH=%OUT_DIR%\%ZIP_NAME%"
+set "PACK_NAME=2TSL-toolbox-v%VERSION%"
+set "PACK_DIR=%OUT_DIR%\!PACK_NAME!"
+set "STAGE_DIR=!PACK_DIR!\extension"
+set "ZIP_NAME=!PACK_NAME!.zip"
+set "ZIP_PATH=%OUT_DIR%\!ZIP_NAME!"
 
 if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
 
-if exist "%STAGE_DIR%" rmdir /s /q "%STAGE_DIR%"
-mkdir "%STAGE_DIR%"
+if exist "!PACK_DIR!" rmdir /s /q "!PACK_DIR!"
+mkdir "!STAGE_DIR!"
 mkdir "%STAGE_DIR%\icons"
 mkdir "%STAGE_DIR%\omnichat"
 
@@ -106,6 +108,8 @@ if errorlevel 1 goto :fail
 call :copy_req "content-epd-mac.js"
 if errorlevel 1 goto :fail
 call :copy_req "content-epd-model.js"
+if errorlevel 1 goto :fail
+call :copy_req "content-epd-macros.js"
 if errorlevel 1 goto :fail
 call :copy_req "content-ebz-spd.js"
 if errorlevel 1 goto :fail
@@ -161,12 +165,26 @@ if errorlevel 1 (
 echo   + icons\
 
 echo.
-echo Packing: %ZIP_NAME%
+echo Copying updater...
+copy /Y "%~dp0installer\update.bat" "!PACK_DIR!\update.bat" >nul
+if errorlevel 1 (
+  echo [ERROR] Failed to copy updater
+  goto :fail
+)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ps1 = Get-Content -LiteralPath '%~dp0installer\update.ps1' -Encoding UTF8; $sb = New-Object System.Text.StringBuilder; [void]$sb.AppendLine(); foreach ($line in $ps1) { [void]$sb.AppendLine('#PS1 ' + $line) }; $enc = New-Object System.Text.UTF8Encoding $false; [IO.File]::AppendAllText('!PACK_DIR!\update.bat', $sb.ToString(), $enc)"
+if errorlevel 1 (
+  echo [ERROR] Failed to embed updater script
+  goto :fail
+)
+echo   + update.bat
 
-if exist "%ZIP_PATH%" del /f /q "%ZIP_PATH%"
+echo.
+echo Packing: !ZIP_NAME!
 
-pushd "%STAGE_DIR%"
-"%SEVENZ%" a -tzip -mx=9 "%ZIP_PATH%" *
+if exist "!ZIP_PATH!" del /f /q "!ZIP_PATH!"
+
+pushd "%OUT_DIR%"
+"%SEVENZ%" a -tzip -mx=9 "!ZIP_PATH!" "!PACK_NAME!"
 set "ZIP_ERR=!errorlevel!"
 popd
 
@@ -175,14 +193,14 @@ if not "!ZIP_ERR!"=="0" (
   goto :fail
 )
 
-rmdir /s /q "%STAGE_DIR%"
-
-for %%A in ("%ZIP_PATH%") do set "ZIP_SIZE=%%~zA"
+for %%A in ("!ZIP_PATH!") do set "ZIP_SIZE=%%~zA"
+rmdir /s /q "!PACK_DIR!"
 
 echo.
 echo === Done ===
-echo Archive: %ZIP_PATH%
-echo Size:    %ZIP_SIZE% bytes
+echo Archive: !ZIP_PATH!
+echo Size:    !ZIP_SIZE! bytes
+echo Inside:  !PACK_NAME!\update.bat and !PACK_NAME!\extension\
 echo.
 echo Excluded: README, AI_CONTEXT, about, xlsx, .gs, scripts,
 echo           systems-html, agent-tools, terminals, .git,
@@ -191,7 +209,7 @@ echo.
 exit /b 0
 
 :fail
-if exist "%STAGE_DIR%" rmdir /s /q "%STAGE_DIR%"
+if exist "!PACK_DIR!" rmdir /s /q "!PACK_DIR!"
 echo.
 echo Build failed.
 exit /b 1

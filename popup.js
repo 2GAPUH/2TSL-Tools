@@ -94,6 +94,12 @@ let settings = {
   grafanaSSH: true,
   epdMacYear: true,
   epdSwitchModel: true,
+  epdMacros: true,
+  epdMacroPicking: false,
+  epdMacroBlocks: [],
+  epdMacroTarget: 'off',
+  epdMacroInternet: [],
+  epdMacroTv: [],
   reminder: true,
   ttmOnyma: true,
   ttmSipal: true,
@@ -104,6 +110,7 @@ let settings = {
   ttmAgoTags: true,
   ttmAgoAutoTime: true,
   ttmAgoDelayMinutes: 120,
+  ttmAgoNotHomeTime: true,
   ttmPickupAuto: true,
   ttmPickupCommentText: 'Принята в работу',
   omnichatTTMLinks: true,
@@ -169,6 +176,12 @@ const settingAccountingPanel = document.getElementById('settingAccountingPanel')
 const settingGrafanaSSH = document.getElementById('settingGrafanaSSH');
 const settingEpdMacYear = document.getElementById('settingEpdMacYear');
 const settingEpdSwitchModel = document.getElementById('settingEpdSwitchModel');
+const settingEpdMacros = document.getElementById('settingEpdMacros');
+const epdMacroDetails = document.getElementById('epdMacroDetails');
+const settingEpdMacroPick = document.getElementById('settingEpdMacroPick');
+const epdMacroList = document.getElementById('epdMacroList');
+const epdMacroFold = document.getElementById('epdMacroFold');
+let epdMacroListOpen = false;
 const settingReminder = document.getElementById('settingReminder');
 const settingTTMOnyma = document.getElementById('settingTTMOnyma');
 const settingTTMSipal = document.getElementById('settingTTMSipal');
@@ -181,6 +194,7 @@ const settingTtmAgoTags = document.getElementById('settingTtmAgoTags');
 const settingTtmAgoAutoTime = document.getElementById('settingTtmAgoAutoTime');
 const settingTtmAgoDelay = document.getElementById('settingTtmAgoDelayMinutes');
 const settingTtmAgoDelayRow = document.getElementById('settingTtmAgoDelayRow');
+const settingTtmAgoNotHomeTime = document.getElementById('settingTtmAgoNotHomeTime');
 const settingTtmPickupAuto = document.getElementById('settingTtmPickupAuto');
 const settingTtmPickupCommentText = document.getElementById('settingTtmPickupCommentText');
 const settingTtmPickupTextRow = document.getElementById('settingTtmPickupTextRow');
@@ -829,7 +843,8 @@ function loadAllData() {
       accountingPanel: true,
       grafanaSSH: true,
       epdMacYear: true,
-  epdSwitchModel: true,
+      epdSwitchModel: true,
+      epdMacros: true,
       reminder: true,
       ttmOnyma: true,
       ttmSipal: true,
@@ -847,12 +862,27 @@ function loadAllData() {
     };
     if (settings.epdMacYear === undefined) settings.epdMacYear = true;
     if (settings.epdSwitchModel === undefined) settings.epdSwitchModel = true;
+    if (settings.epdMacros === undefined) settings.epdMacros = true;
+    if (settings.epdMacroPicking !== true) settings.epdMacroPicking = false;
+    if (!Array.isArray(settings.epdMacroBlocks)) {
+      const legacy = []
+        .concat(Array.isArray(settings.epdMacroInternet) ? settings.epdMacroInternet : [])
+        .concat(Array.isArray(settings.epdMacroTv) ? settings.epdMacroTv : []);
+      const seen = new Set();
+      settings.epdMacroBlocks = legacy.filter((item) => {
+        const id = String(item && item.id || '');
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+    }
     if (settings.ttmCommentBuilderAutofill === undefined) settings.ttmCommentBuilderAutofill = true;
     if (settings.ttmCommentBuilderSnippets === undefined) settings.ttmCommentBuilderSnippets = true;
     if (settings.ttmQuickAccounting === undefined) settings.ttmQuickAccounting = true;
     if (settings.ttmAgoTags === undefined) settings.ttmAgoTags = true;
     if (settings.ttmAgoAutoTime === undefined) settings.ttmAgoAutoTime = true;
     if (settings.ttmAgoDelayMinutes === undefined) settings.ttmAgoDelayMinutes = 120;
+    if (settings.ttmAgoNotHomeTime === undefined) settings.ttmAgoNotHomeTime = true;
     if (settings.ttmPickupAuto === undefined) settings.ttmPickupAuto = true;
     if (settings.ttmPickupCommentText === undefined) settings.ttmPickupCommentText = 'Принята в работу';
     const hadLegacyPalette = !settings.systemsDarkPalette && !!settings.argusDarkPalette;
@@ -995,9 +1025,10 @@ function applySettings() {
   if (settingOpenTabAdjacent) settingOpenTabAdjacent.checked = settings.openTabAdjacent === true;
   settingTTMButton.checked = settings.ttmButton;
   settingAccountingPanel.checked = settings.accountingPanel;
-  settingGrafanaSSH.checked = settings.grafanaSSH;
+  if (settingGrafanaSSH) settingGrafanaSSH.checked = settings.grafanaSSH !== false;
   if (settingEpdMacYear) settingEpdMacYear.checked = settings.epdMacYear !== false;
   if (settingEpdSwitchModel) settingEpdSwitchModel.checked = settings.epdSwitchModel !== false;
+  renderEpdMacros();
   settingReminder.checked = settings.reminder;
   settingTTMOnyma.checked = settings.ttmOnyma;
   settingTTMSipal.checked = settings.ttmSipal;
@@ -1010,6 +1041,7 @@ function applySettings() {
   }
   if (settingTtmAgoTags) settingTtmAgoTags.checked = settings.ttmAgoTags !== false;
   if (settingTtmAgoAutoTime) settingTtmAgoAutoTime.checked = settings.ttmAgoAutoTime !== false;
+  if (settingTtmAgoNotHomeTime) settingTtmAgoNotHomeTime.checked = settings.ttmAgoNotHomeTime !== false;
   if (settingTtmAgoDelay) {
     const delay = parseInt(settings.ttmAgoDelayMinutes, 10);
     settingTtmAgoDelay.value = String(Number.isFinite(delay) && delay > 0 ? delay : 120);
@@ -1098,9 +1130,73 @@ if (settingOmnichatScrollToAppeal) {
 bindSettingToggle(settingOpenTabAdjacent, 'openTabAdjacent');
 bindSettingToggle(settingTTMButton, 'ttmButton');
 bindSettingToggle(settingAccountingPanel, 'accountingPanel');
-bindSettingToggle(settingGrafanaSSH, 'grafanaSSH');
+if (settingGrafanaSSH) bindSettingToggle(settingGrafanaSSH, 'grafanaSSH');
 if (settingEpdMacYear) bindSettingToggle(settingEpdMacYear, 'epdMacYear');
 if (settingEpdSwitchModel) bindSettingToggle(settingEpdSwitchModel, 'epdSwitchModel');
+if (settingEpdMacros) {
+  bindSettingToggle(settingEpdMacros, 'epdMacros');
+  settingEpdMacros.addEventListener('change', () => {
+    if (settings.epdMacros === false && settings.epdMacroPicking) {
+      settings.epdMacroPicking = false;
+      saveSettings();
+    }
+    renderEpdMacros();
+  });
+}
+if (settingEpdMacroPick) {
+  settingEpdMacroPick.addEventListener('click', () => {
+    settings.epdMacroPicking = settings.epdMacroPicking !== true;
+    saveSettings();
+    renderEpdMacros();
+  });
+}
+function renderMacroRows(container, items) {
+  if (!container) return;
+  const rows = Array.isArray(items) ? items : [];
+  if (!rows.length) {
+    container.innerHTML = '<div class="epd-macro-empty">Пусто</div>';
+    return;
+  }
+  container.innerHTML = rows.map((item) => {
+    const id = escapeHtml(String(item.id || ''));
+    const title = escapeHtml(String(item.title || ('Блок ' + (item.id || ''))));
+    return `<div class="epd-macro-row"><span>${title}</span><button type="button" data-macro-remove="${id}">убрать</button></div>`;
+  }).join('');
+}
+function renderEpdMacros() {
+  if (settingEpdMacros) settingEpdMacros.checked = settings.epdMacros !== false;
+  if (epdMacroDetails) epdMacroDetails.hidden = settings.epdMacros === false;
+  if (settingEpdMacroPick) {
+    const picking = settings.epdMacroPicking === true && settings.epdMacros !== false;
+    settingEpdMacroPick.textContent = picking ? 'Закончить выбор' : 'Выбрать блоки';
+    settingEpdMacroPick.setAttribute('aria-pressed', picking ? 'true' : 'false');
+  }
+  const blocks = Array.isArray(settings.epdMacroBlocks) ? settings.epdMacroBlocks : [];
+  if (epdMacroFold) {
+    epdMacroFold.textContent = (epdMacroListOpen ? 'Выбранные блоки ▲' : 'Выбранные блоки ▼') + ' (' + blocks.length + ')';
+    epdMacroFold.setAttribute('aria-expanded', epdMacroListOpen ? 'true' : 'false');
+  }
+  if (epdMacroList) epdMacroList.hidden = !epdMacroListOpen;
+  renderMacroRows(epdMacroList, blocks);
+}
+if (epdMacroFold) {
+  epdMacroFold.addEventListener('click', () => {
+    epdMacroListOpen = !epdMacroListOpen;
+    renderEpdMacros();
+  });
+}
+function removeEpdMacro(id) {
+  settings.epdMacroBlocks = (Array.isArray(settings.epdMacroBlocks) ? settings.epdMacroBlocks : []).filter((item) => String(item.id) !== String(id));
+  saveSettings();
+  renderEpdMacros();
+}
+if (epdMacroList) {
+  epdMacroList.addEventListener('click', (event) => {
+    const id = event.target && event.target.dataset && event.target.dataset.macroRemove;
+    if (!id) return;
+    removeEpdMacro(id);
+  });
+}
 bindSettingToggle(settingReminder, 'reminder');
 bindSettingToggle(settingTTMOnyma, 'ttmOnyma');
 bindSettingToggle(settingTTMSipal, 'ttmSipal');
@@ -1124,6 +1220,7 @@ if (settingTtmAgoAutoTime) {
     updateAgoTimeDependentToggles();
   });
 }
+if (settingTtmAgoNotHomeTime) bindSettingToggle(settingTtmAgoNotHomeTime, 'ttmAgoNotHomeTime');
 if (settingTtmAgoDelay) {
   settingTtmAgoDelay.addEventListener('change', () => {
     let minutes = parseInt(settingTtmAgoDelay.value, 10);

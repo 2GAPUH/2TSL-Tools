@@ -78,6 +78,7 @@ async function updateSettingsSnapshot() {
   const snapshot = {
     omnichatTemplates: settings.omnichatTemplates !== false,
     omnichatTTMLinks: settings.omnichatTTMLinks !== false,
+    omnichatScrollToAppeal: settings.omnichatScrollToAppeal !== false,
     ttmButton: settings.ttmButton !== false,
     accountingPanel: settings.accountingPanel !== false,
     grafanaSSH: settings.grafanaSSH !== false,
@@ -85,9 +86,21 @@ async function updateSettingsSnapshot() {
     ttmOnyma: settings.ttmOnyma !== false,
     ttmSipal: settings.ttmSipal !== false,
     ttmCommentBuilder: settings.ttmCommentBuilder !== false,
+    ttmCommentBuilderAutofill: settings.ttmCommentBuilderAutofill !== false,
+    ttmCommentBuilderSnippets: settings.ttmCommentBuilderSnippets !== false,
+    ttmQuickAccounting: settings.ttmQuickAccounting !== false,
+    ttmAgoTags: settings.ttmAgoTags !== false,
+    ttmAgoAutoTime: settings.ttmAgoAutoTime !== false,
+    ttmAgoNotHomeTime: settings.ttmAgoNotHomeTime !== false,
+    ttmPickupAuto: settings.ttmPickupAuto !== false,
+    openTabAdjacent: settings.openTabAdjacent === true,
     darkMode: !!settings.darkMode,
     argusDarkTheme: !!settings.argusDarkTheme,
-    argusDarkPalette: settings.argusDarkPalette || 'slate',
+    axirosDarkTheme: !!settings.axirosDarkTheme,
+    systemsDarkPalette: settings.systemsDarkPalette || settings.argusDarkPalette || 'slate',
+    epdMacYear: settings.epdMacYear !== false,
+    epdSwitchModel: settings.epdSwitchModel !== false,
+    epdMacros: settings.epdMacros !== false,
     templatesCount
   };
 
@@ -224,6 +237,37 @@ async function downloadKeepAwakeFile() {
       body: JSON.stringify({
         secret: API_SECRET,
         action: 'keepAwakeFile'
+      })
+    });
+    const text = await response.text();
+    return JSON.parse(text);
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
+async function sendEpdBlockRequest(data) {
+  if (!isApiConfigured()) {
+    return { success: false, error: 'API не настроен' };
+  }
+
+  const [profileId, installId] = await Promise.all([getProfileId(), getInstallId()]);
+  const manifest = chrome.runtime.getManifest();
+  const payload = data || {};
+
+  try {
+    const response = await fetch(SHEETS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        secret: API_SECRET,
+        action: 'epdBlockRequest',
+        nls: payload.nls || '',
+        blockId: payload.blockId || '',
+        blockTitle: payload.blockTitle || '',
+        profileId: profileId || '',
+        installId,
+        version: manifest.version
       })
     });
     const text = await response.text();

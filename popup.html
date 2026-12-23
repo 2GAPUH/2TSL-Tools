@@ -790,8 +790,84 @@
       background: transparent;
     }
 
-    .setting-item[hidden] {
+    .setting-item[hidden],
+    .epd-macro-details[hidden] {
       display: none !important;
+    }
+
+    .epd-macro-pick {
+      width: 100%;
+      margin: 6px 0 8px;
+      height: 28px;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-primary);
+      font: inherit;
+      font-size: calc(12px * var(--font-scale));
+      cursor: pointer;
+    }
+
+    .epd-macro-pick[aria-pressed="true"] {
+      border-color: var(--text-primary);
+    }
+
+    .epd-macro-caption {
+      font-size: calc(11px * var(--font-scale));
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .epd-macro-fold {
+      display: block;
+      width: 100%;
+      margin: 2px 0 4px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font: inherit;
+      font-size: calc(12px * var(--font-scale));
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .epd-macro-list[hidden] {
+      display: none !important;
+    }
+
+    .epd-macro-list {
+      margin: 0 0 8px;
+    }
+
+    .epd-macro-empty,
+    .epd-macro-row {
+      font-size: calc(12px * var(--font-scale));
+      color: var(--text-muted);
+    }
+
+    .epd-macro-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+      color: var(--text-primary);
+    }
+
+    .epd-macro-row em {
+      font-style: normal;
+      color: var(--text-muted);
+    }
+
+    .epd-macro-row button {
+      flex-shrink: 0;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font: inherit;
+      padding: 0;
     }
 
     .setting-name {
@@ -2062,6 +2138,16 @@
             </div>
             <input type="number" id="settingTtmAgoDelayMinutes" class="ttm-delay-input" min="1" max="1440" step="1" value="120">
           </div>
+          <div class="setting-item compact" id="settingTtmAgoNotHomeTimeRow">
+            <div class="setting-name">
+              <span class="setting-label">Не дома, 23:58</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="«Клиент не дома» и «ЧАТ. Клиент не дома»: сегодня 23:58 по поясу абонента">?</button>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingTtmAgoNotHomeTime" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
           <div class="setting-item compact" id="settingTtmPickupAutoRow">
             <div class="setting-name">
               <span class="setting-label">Принять в работу</span>
@@ -2117,13 +2203,19 @@
           </div>
           <div class="setting-item compact">
             <div class="setting-name">
-              <span class="setting-label">Grafana → SSH</span>
-              <button type="button" class="setting-help" aria-label="Пояснение" data-help="Делает IP-адрес кликабельным для перехода на SSH">?</button>
+              <span class="setting-label">Макросы диагностики</span>
+              <button type="button" class="setting-help" aria-label="Пояснение" data-help="При открытии клиента запускает выбранные блоки, если они не выполнялись или результат старше 15 минут. В меню слева пункт «Выполнить диагностику»">?</button>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="settingGrafanaSSH" checked>
+              <input type="checkbox" id="settingEpdMacros" checked>
               <span class="toggle-slider"></span>
             </label>
+          </div>
+          <div class="epd-macro-details" id="epdMacroDetails">
+            <button type="button" class="epd-macro-pick" id="settingEpdMacroPick" aria-pressed="false">Выбрать блоки</button>
+            <div class="epd-macro-caption">На странице клиента клик добавляет блок, повторный снимает. ПКМ или Esc заканчивает выбор. Блок с окном параметров не добавляется.</div>
+            <button type="button" class="epd-macro-fold" id="epdMacroFold" aria-expanded="false">Выбранные блоки ▼</button>
+            <div class="epd-macro-list" id="epdMacroList" hidden></div>
           </div>
         </div>
       </div>

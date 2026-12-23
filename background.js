@@ -269,6 +269,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === 'epdBlockRequest') {
+    sendEpdBlockRequest(request.data).then((result) => {
+      sendResponse(result);
+    });
+    return true;
+  }
+
   if (request.action === 'downloadKeepAwake') {
     downloadKeepAwakeFile().then((result) => {
       sendResponse(result);

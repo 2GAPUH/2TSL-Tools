@@ -8,8 +8,9 @@ const IE_MAX_IMAGE_CHARS = 550000;
 
 const IE_SETTINGS_KEYS = [
   'omnichatTemplates', 'omnichatTTMLinks', 'omnichatScrollToAppeal', 'ttmButton', 'accountingPanel',
-  'grafanaSSH', 'epdMacYear', 'epdSwitchModel', 'reminder', 'ttmOnyma', 'ttmSipal',
-  'ttmAgoTags', 'ttmAgoAutoTime', 'ttmAgoDelayMinutes',
+  'epdMacYear', 'epdSwitchModel', 'epdMacros', 'epdMacroBlocks',
+  'epdMacroTarget', 'epdMacroInternet', 'epdMacroTv', 'reminder', 'ttmOnyma', 'ttmSipal',
+  'ttmAgoTags', 'ttmAgoAutoTime', 'ttmAgoDelayMinutes', 'ttmAgoNotHomeTime',
   'ttmPickupAuto', 'ttmPickupCommentText', 'darkMode',
   'argusDarkTheme', 'axirosDarkTheme', 'systemsDarkPalette',
   'popupLayoutScale', 'popupTabSizes', 'popupUnifiedTabSize'
@@ -21,15 +22,20 @@ const IE_SETTINGS_LABELS = {
   omnichatScrollToAppeal: 'Прокрутка к обращениям',
   ttmButton: 'Кнопка TTM → Форма',
   accountingPanel: 'Панель «Учёт заявок»',
-  grafanaSSH: 'Переход Grafana → SSH',
   epdMacYear: 'Подсказка по MAC в ЕПД',
   epdSwitchModel: 'Модель коммутатора в ЕПД → ЕБЗ',
+  epdMacros: 'Макросы диагностики ЕПД',
+  epdMacroBlocks: 'Блоки диагностики ЕПД',
+  epdMacroTarget: 'Куда добавлять блок ЕПД',
+  epdMacroInternet: 'Макрос ЕПД: интернет',
+  epdMacroTv: 'Макрос ЕПД: ТВ',
   reminder: 'Напоминалка',
   ttmOnyma: 'Переход TTM → Onyma',
   ttmSipal: 'Переход TTM → SIPAL',
   ttmAgoTags: 'Теги дозвона АГО',
   ttmAgoAutoTime: 'Ставить время дозвона',
   ttmAgoDelayMinutes: 'Отложить дозвон, минут',
+  ttmAgoNotHomeTime: 'Не дома, 23:58',
   ttmPickupAuto: 'Принять в работу: комментарий и выполнить',
   ttmPickupCommentText: 'Текст при принятии в работу',
   darkMode: 'Тёмная тема popup',
@@ -68,7 +74,36 @@ function ieTruncate(text, max = 80) {
   return s.length <= max ? s : `${s.slice(0, max)}…`;
 }
 
+function ieMacroList(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  const seen = new Set();
+  value.forEach((item) => {
+    const id = String(item && item.id || '').replace(/\D/g, '');
+    const title = String(item && item.title || '').trim().slice(0, 120);
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const places = Array.isArray(item.places) ? item.places.filter((place) => (
+      place && typeof place.key === 'string' && place.key && Number.isFinite(place.rev)
+    )).slice(0, 24).map((place) => ({
+      key: place.key.slice(0, 80),
+      ok: place.ok === true,
+      rev: place.rev
+    })) : [];
+    out.push({ id, title, places });
+  });
+  return out.slice(0, 40);
+}
+
 function ieFormatSettingValue(key, value) {
+  if (key === 'epdMacroBlocks' || key === 'epdMacroInternet' || key === 'epdMacroTv') {
+    return Array.isArray(value) ? `${value.length} блоков` : 'нет';
+  }
+  if (key === 'epdMacroTarget') {
+    if (value === 'internet') return 'Интернет';
+    if (value === 'tv') return 'ТВ';
+    return 'не добавлять';
+  }
   if (typeof value === 'boolean') return value ? 'вкл' : 'выкл';
   if (key === 'popupLayoutScale' && value && typeof value === 'object') {
     return `шрифт ${value.fontSize}%, отступы ${value.padding}%`;
@@ -83,13 +118,24 @@ function ieSanitizeSettings(settings) {
   if (!settings || typeof settings !== 'object') return {};
   const out = {};
   IE_SETTINGS_KEYS.forEach((key) => {
-    if (settings[key] !== undefined) {
-      out[key] = settings[key];
+    if (settings[key] === undefined) return;
+    if (key === 'epdMacroBlocks' || key === 'epdMacroInternet' || key === 'epdMacroTv') {
+      out[key] = ieMacroList(settings[key]);
+      return;
     }
+    if (key === 'epdMacroTarget') {
+      out[key] = settings[key] === 'internet' || settings[key] === 'tv' ? settings[key] : 'off';
+      return;
+    }
+    out[key] = settings[key];
   });
   // Legacy: старые экспорты с argusDarkPalette
   if (out.systemsDarkPalette === undefined && settings.argusDarkPalette !== undefined) {
     out.systemsDarkPalette = settings.argusDarkPalette;
+  }
+  if (!Array.isArray(out.epdMacroBlocks)) {
+    const legacy = ieMacroList([].concat(settings.epdMacroInternet || [], settings.epdMacroTv || []));
+    if (legacy.length) out.epdMacroBlocks = legacy;
   }
   return out;
 }

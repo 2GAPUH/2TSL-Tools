@@ -1463,12 +1463,15 @@ const AGO_TAGS = new Set(['#перезвон', '#недозвон', '#недом
 const AGO_REASON_TAG = {
   'АГО. Звонок сорвался': '#перезвон',
   'АГО. Клиент недоступен/НО': '#недозвон',
-  'АГО. Клиент не дома': '#недома',
-  'АГО. ЧАТ. Клиент не дома': '#недома',
+  'АГО. Клиент не дома': '#перезвон',
+  'АГО. ЧАТ. Клиент не дома': '#перезвон',
   'АГО. ЧАТ. Неактивчат': '#неактивчат',
   'АГО. ЧАТ. Сорвался': '#чатсорв'
 };
 const AGO_CHAT_TIME_REASONS = new Set(['АГО. ЧАТ. Сорвался', 'АГО. ЧАТ. Неактивчат']);
+const AGO_NOT_HOME_REASONS = new Set(['АГО. Клиент не дома', 'АГО. ЧАТ. Клиент не дома']);
+const AGO_EVENING_HOUR = 23;
+const AGO_EVENING_MINUTE = 58;
 
 const agoReasonSeen = new Map();
 const agoTimeApplied = new Set();
@@ -1529,6 +1532,23 @@ function agoTargetParts(offsetMin, delayMin) {
     hours: shifted.getUTCHours(),
     minutes: shifted.getUTCMinutes()
   };
+}
+
+function agoEveningParts(offsetMin) {
+  const shifted = new Date(Date.now() + offsetMin * 60000);
+  return {
+    day: shifted.getUTCDate(),
+    month: shifted.getUTCMonth(),
+    year: shifted.getUTCFullYear(),
+    hours: AGO_EVENING_HOUR,
+    minutes: AGO_EVENING_MINUTE
+  };
+}
+
+function agoEveningIso(offsetMin) {
+  const parts = agoEveningParts(offsetMin);
+  const utcMs = Date.UTC(parts.year, parts.month, parts.day, parts.hours, parts.minutes, 0, 0) - offsetMin * 60000;
+  return new Date(utcMs).toISOString();
 }
 
 function agoFormatDateDots(parts) {
@@ -1684,14 +1704,18 @@ function onAgoExecuteClick(event) {
 }
 
 async function reconcileAgoTime(qa) {
-  if (settings.ttmAgoAutoTime === false) return;
+  const delayOn = settings.ttmAgoAutoTime !== false;
+  const eveningOn = settings.ttmAgoNotHomeTime !== false;
+  if (!delayOn && !eveningOn) return;
   const ticketId = agoTicketId(qa);
   const prefix = agoTaskPrefix(qa);
   if (!ticketId || !prefix) return;
 
   const dial = agoResultIsDial(prefix);
   const reason = agoSelectText(agoQa(qa));
-  const wantTime = dial && AGO_CHAT_TIME_REASONS.has(reason);
+  const wantDelay = dial && delayOn && AGO_CHAT_TIME_REASONS.has(reason);
+  const wantEvening = dial && eveningOn && AGO_NOT_HOME_REASONS.has(reason);
+  const wantTime = wantDelay || wantEvening;
   if (!wantTime && !agoTimeApplied.has(qa)) return;
 
   const snapshot = `${reason}|${dial ? 1 : 0}`;
@@ -1712,20 +1736,29 @@ async function reconcileAgoTime(qa) {
   const qaId = input.getAttribute('data-qa-id');
   let ok = false;
   if (wantTime) {
-    const delay = agoDelayMinutes();
-    const iso = new Date(Date.now() + delay * 60000).toISOString();
     const offset = agoOffsetMinutes(ticketId);
+    const zoneText = agoQa(`${ticketId}-sidebar-panel-address-list-item-orpon-timezone`)?.textContent || '';
+    let iso;
     let shown = input.value || '';
-    if (offset == null) {
-      console.warn('[TTM] Не нашёл часовой пояс абонента, время всё равно отправлю');
+    if (wantEvening) {
+      const useOffset = offset == null ? 0 : offset;
+      if (offset == null) console.warn('[TTM] Не нашёл часовой пояс абонента, ставлю 23:58 как UTC');
+      const parts = agoEveningParts(useOffset);
+      iso = agoEveningIso(useOffset);
+      const gmt = agoGmtLabel(useOffset, `${input.value} ${zoneText}`);
+      shown = agoWithCallAfter(input.value, agoFormatDateDots(parts), agoFormatTime(parts), gmt);
+      console.log('[TTM] Не дома, звонить', agoFormatDateDots(parts), agoFormatTime(parts), 'пояс', useOffset);
     } else {
-      const parts = agoTargetParts(offset, delay);
-      const timeText = agoFormatTime(parts);
-      const dateDots = agoFormatDateDots(parts);
-      const zoneText = agoQa(`${ticketId}-sidebar-panel-address-list-item-orpon-timezone`)?.textContent || '';
-      const gmt = agoGmtLabel(offset, `${input.value} ${zoneText}`);
-      shown = agoWithCallAfter(input.value, dateDots, timeText, gmt);
-      console.log('[TTM] Дозвон после', dateDots, timeText, 'пояс', offset, 'минут', delay);
+      const delay = agoDelayMinutes();
+      iso = new Date(Date.now() + delay * 60000).toISOString();
+      if (offset == null) {
+        console.warn('[TTM] Не нашёл часовой пояс абонента, время всё равно отправлю');
+      } else {
+        const parts = agoTargetParts(offset, delay);
+        const gmt = agoGmtLabel(offset, `${input.value} ${zoneText}`);
+        shown = agoWithCallAfter(input.value, agoFormatDateDots(parts), agoFormatTime(parts), gmt);
+        console.log('[TTM] Дозвон после', agoFormatDateDots(parts), agoFormatTime(parts), 'пояс', offset, 'минут', delay);
+      }
     }
     const applied = await agoApplyContact(qaId, shown, iso);
     ok = applied.ok;
@@ -1784,7 +1817,8 @@ function scheduleAgoReasonScan() {
 }
 
 function queueAgoReasonChanges() {
-  if (!settingsLoaded || settings.ttmAgoAutoTime === false) return;
+  if (!settingsLoaded) return;
+  if (settings.ttmAgoAutoTime === false && settings.ttmAgoNotHomeTime === false) return;
   document.querySelectorAll('mat-select[data-qa-id*="transfer-reason-select-search"]').forEach((select) => {
     const item = agoReasonState(select);
     if (!item) return;

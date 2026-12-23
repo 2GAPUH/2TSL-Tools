@@ -195,9 +195,6 @@
     }
     
     observer = new MutationObserver((mutations) => {
-      // Проверяем глобальную настройку
-      if (!settings.grafanaSSH) return;
-      
       let shouldCheck = false;
       mutations.forEach(mutation => {
         if (mutation.addedNodes.length > 0) {
@@ -225,20 +222,7 @@
   // Слушатель изменений настроек
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.settings) {
-      const oldSettings = settings;
-      settings = changes.settings.newValue || { grafanaSSH: true };
-      
-      // Если настройка была выключена
-      if (oldSettings.grafanaSSH && !settings.grafanaSSH) {
-        disableIPClickable();
-        if (observer) observer.disconnect();
-      }
-      
-      // Если настройка была включена
-      if (!oldSettings.grafanaSSH && settings.grafanaSSH) {
-        processGrafanaTable();
-        observeDOM();
-      }
+      settings = changes.settings.newValue || {};
     }
   });
 
@@ -248,35 +232,19 @@
     
     // Проверяем настройку перед запуском
     chrome.storage.local.get(['settings'], (result) => {
-      settings = result.settings || { grafanaSSH: true };
-      
-      if (settings.grafanaSSH) {
-        // Первичная попытка
-        setTimeout(processGrafanaTable, 1000);
-        
-        // Повторные попытки с интервалом
-        let attempts = 0;
-        const maxAttempts = 10;
-        const interval = setInterval(() => {
-          processGrafanaTable();
-          attempts++;
-          if (attempts >= maxAttempts) {
-            clearInterval(interval);
-          }
-        }, 2000);
-        
-        // Отслеживаем изменения в DOM
-        observeDOM();
-      } else {
-        console.log('[2TSL] Функция Grafana → SSH отключена в настройках');
-      }
+      settings = result.settings || {};
+      setTimeout(processGrafanaTable, 1000);
+      let attempts = 0;
+      const maxAttempts = 10;
+      const interval = setInterval(() => {
+        processGrafanaTable();
+        attempts++;
+        if (attempts >= maxAttempts) clearInterval(interval);
+      }, 2000);
+      observeDOM();
     });
   }
 
-  // Запускаем при загрузке страницы
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  // Заморожено: переход по IP не запускается, настройки в popup нет.
+  // Чтобы вернуть, снова вызови init() ниже.
 })();

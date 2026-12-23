@@ -13,7 +13,7 @@
 
 | Параметр | Значение |
 |----------|----------|
-| Версия | `0.9.4` (см. `manifest.json`) |
+| Версия | `0.9.8` (см. `manifest.json`) |
 | Язык UI/комментариев | Русский |
 | Runtime-зависимости | 0 (vanilla JS) |
 | Автор / репо | 2GAPUH / https://github.com/2GAPUH/2TSL-Tools |
@@ -77,6 +77,7 @@ Content scripts **никогда не делают fetch** для аналити
 | `axiros-dark.css` | Axiros: Bootstrap 3 overrides + палитры |
 | `content-epd-mac.js` | EPD customers: tooltip OUI (вендор + YYYY-MM) на MAC |
 | `content-epd-model.js` | EPD customers: клик по модели в техучёте → статья ЕБЗ |
+| `content-epd-macros.js` | EPD customers: макросы диагностики (интернет / ТВ) |
 | `content-ebz-spd.js` | ЕБЗ «Оборудование СПД»: открыть вкладку, если статья не нашлась |
 
 | `content-accounting.js` | Боковая панель учёта |
@@ -121,9 +122,15 @@ Content scripts **никогда не делают fetch** для аналити
   omnichatScrollToAppeal: true,  // кнопка вверх → «Обращение #… создано»
   ttmButton: true,
   accountingPanel: true,
-  grafanaSSH: true,
+  grafanaSSH: true,                 // переход Grafana → SSH заморожен: content-grafana.js не вызывает init, переключателя нет
   epdMacYear: true,                // EPD customers: title на MAC → вендор + YYYY-MM (OUI)
   epdSwitchModel: true,            // EPD: клик по модели коммутатора → статья ЕБЗ (вкладка, если нет точного совпадения)
+  epdMacros: true,                 // EPD: автозапуск сохранённых блоков диагностики
+  epdMacroPicking: false,          // идёт выбор блоков на странице клиента
+  epdMacroBlocks: [],              // [{ id, title, ignored? }]
+  epdMacroTarget: 'off',           // старый ключ, списки ниже переносятся в epdMacroBlocks
+  epdMacroInternet: [],
+  epdMacroTv: [],
   reminder: true,
   ttmOnyma: true,
   ttmSipal: true,
@@ -133,6 +140,7 @@ Content scripts **никогда не делают fetch** для аналити
   ttmAgoTags: true,                // «Выполнить» → тег в начало комментария, если результат «Требуется дозвон АГО»
   ttmAgoAutoTime: true,            // «ЧАТ. Сорвался» / «Неактивчат»: «Позвонить после» на N минут
   ttmAgoDelayMinutes: 120,
+  ttmAgoNotHomeTime: true,         // «Клиент не дома» и «ЧАТ. Клиент не дома»: сегодня 23:58, пояс абонента
   ttmPickupAuto: true,             // только «Ожидание АГО»: комментарий и «Выполнить и принять»
   ttmPickupCommentText: 'Принята в работу',
   darkMode: false,
@@ -164,28 +172,62 @@ Content scripts **никогда не делают fetch** для аналити
 
 - `SHEETS_API_URL` + `API_SECRET` в `analytics.js`
 - Flush: alarm `analyticsFlush` каждые 30 мин + при `onStartup` / `onInstalled`
-- Payload action `flush`: settings snapshot + aggregated events JSON
+- Payload action `flush`: снимок настроек + суммы событий `{ имя: count }` за период
 - Feedback: action `feedback`, отправка сразу
+- Запрос поддержки блока ЕПД: action `epdBlockRequest` → лист `EpdBlockRequests` (timestamp, nls, blockId, blockTitle, version, profileId, installId)
+- В снимок не входят: `analyticsEnabled`, ФИО, регион, размеры popup, списки макросов, тексты комментариев и шаблонов
 
-### Google Таблица — лист `Users` (колонки A–Q)
+Снимок (`analytics.js` → `settings` в flush):
 
-| Col | Заголовок |
-|-----|-----------|
-| A | profileId |
-| B | installId |
-| C | version |
-| D | lastSeen |
-| E | firstSeen |
-| F | platform |
-| G–N | omnichatTemplates … ttmSipal (TRUE/FALSE) |
-| O | darkMode |
-| P | templatesCount |
-| Q | ttmCommentBuilder |
+| Поле | Как пишется |
+|------|-------------|
+| Переключатели «вкл по умолчанию» | `true`, пока в storage не `false` |
+| `darkMode`, `argusDarkTheme`, `axirosDarkTheme` | `true` только если тема включена |
+| `openTabAdjacent` | `true` только если явно включено |
+| `systemsDarkPalette` | строка; если пусто — старый `argusDarkPalette`, иначе `slate` |
+| `templatesCount` | число шаблонов |
 
-Лист `Events`: timestamp, profileId, installId, version, platform, periodStart, periodEnd, eventsJson  
+Имена: `omnichatTemplates`, `omnichatTTMLinks`, `omnichatScrollToAppeal`, `ttmButton`, `accountingPanel`, `grafanaSSH`, `reminder`, `ttmOnyma`, `ttmSipal`, `ttmCommentBuilder`, `ttmCommentBuilderAutofill`, `ttmCommentBuilderSnippets`, `ttmQuickAccounting`, `ttmAgoTags`, `ttmAgoAutoTime`, `ttmAgoNotHomeTime`, `ttmPickupAuto`, `openTabAdjacent`, `darkMode`, `argusDarkTheme`, `axirosDarkTheme`, `systemsDarkPalette`, `epdMacYear`, `epdSwitchModel`, `epdMacros`, `templatesCount`.
+
+### Google Таблица — лист `Users` (колонки A–AE)
+
+A–Q не сдвигать. Новые поля только справа. Если старый клиент ключ не прислал — ячейка пустая, не `FALSE`. Процент считаем от `TRUE`+`FALSE`, не от всех строк.
+
+| Col | Поле |
+|-----|------|
+| A–F | profileId, installId, version, lastSeen, firstSeen, platform |
+| G–Q | как раньше: omnichatTemplates, omnichatTTMLinks, ttmButton, accountingPanel, grafanaSSH, reminder, ttmOnyma, ttmSipal, darkMode, templatesCount, ttmCommentBuilder |
+| R | omnichatScrollToAppeal |
+| S | ttmAgoTags |
+| T | ttmAgoAutoTime |
+| U | ttmPickupAuto |
+| V | ttmQuickAccounting |
+| W | ttmCommentBuilderAutofill |
+| X | ttmCommentBuilderSnippets |
+| Y | argusDarkTheme |
+| Z | axirosDarkTheme |
+| AA | systemsDarkPalette (не TRUE/FALSE) |
+| AB | epdMacYear |
+| AC | epdSwitchModel |
+| AD | epdMacros |
+| AE | openTabAdjacent |
+| AF | ttmAgoNotHomeTime |
+
+Лист `Events`: timestamp, profileId, installId, version, platform, periodStart, periodEnd, eventsJson (колонка H)  
 Лист `Feedback`: timestamp, profileId, installId, type, message, email, version
 
 Версии в Sheets пишутся как `v0.7.7` (иначе Sheets парсит `0.7.7` как дату).
+
+### Лист «Метрики»
+
+Скрипт привязан к таблице. Меню **2TSL**:
+
+- **Обновить метрики** — функция `buildMetrics`. KPI, таблица функций, категории, топ-20 событий и три графика. Лист пересоздаётся.
+- **Обновлять метрики каждый день** — тот же пересчёт около 7:00.
+
+На каждый flush метрики не строятся. Рисунок-кнопку из репозитория на лист не положить: после вставки скрипта его можно нарисовать в таблице и назначить на `buildMetrics`. Меню уже работает как кнопка.
+
+Живая таблица подхватит новые колонки только после вставки `google-sheets-api.gs` в привязанный проект и **нового развёртывания той же** веб-апки. URL в `analytics.js` не менять.
 
 ### Облачный обмен шаблонами
 
@@ -268,7 +310,7 @@ build.bat
 ```
 
 Требует 7-Zip. Версия читается из `manifest.json`.  
-Результат: `dist/2TSL-toolbox-v0.9.4.zip` (только runtime: js/html/icons/css, без README/xlsx/dumps).
+Результат: `dist/2TSL-toolbox-v0.9.8.zip`. Внутри папка версии: `update.bat` и `extension\` с runtime, как раньше лежал корень архива.
 
 ---
 
@@ -279,7 +321,7 @@ pip install openpyxl pandas
 python scripts/build_analytics_dashboard.py
 ```
 
-Пересобирает `2TSL Toolbox Analytics.xlsx`: Dashboard, графики, EventStats.
+Пересобирает локальный `2TSL Toolbox Analytics.xlsx` (не живую таблицу). Колонки функций берёт из заголовка Users, пустые хвосты строк и колонок срезает, повтор одного `installId` на Users и CloudContributors оставляет один. Знаменатель процента — TRUE+FALSE. Запускать только когда нужна новая локальная книга.
 
 ---
 
@@ -294,15 +336,16 @@ python scripts/build_analytics_dashboard.py
 | Кнопка вверх по «Обращение создано» | `omnichat/scroll-appeals.js` + `omnichatScrollToAppeal` |
 | Omnichat → TTM ссылки | `omnichat/ttm-links.js` + `openTtmSearch` в background |
 | Автопоиск TTM / антиспам | `content-ttm.js` (`findTtmSearchInput`, `ensureTtmQuickSearchOpen`, `runTtmSearch`) |
-| Теги и время дозвона АГО | `content-ttm.js` + `content-ttm-page.js`. Тег на «Выполнить». «Звонить после» — `POST /api/autodialing`, в теле тот же контакт и `callAfter` в UTC. Номер задачи скрипт страницы запоминает из `current-dialing-contact` / `autodialing/get`. Результат читается с `app-rt-mat-select-search` |
+| Теги и время дозвона АГО | `content-ttm.js` + `content-ttm-page.js`. Тег на «Выполнить». «Звонить после» — `POST /api/autodialing`, в теле тот же контакт и `callAfter` в UTC. «Чат сорвался» и «неактивчат» — через `ttmAgoDelayMinutes` (`ttmAgoAutoTime`). «Клиент не дома» и «ЧАТ. Клиент не дома» — 23:58 текущего дня в поясе абонента (`ttmAgoNotHomeTime`). Номер задачи скрипт страницы запоминает из `current-dialing-contact` / `autodialing/get`. Результат читается с `app-rt-mat-select-search` |
 | Принять в работу | `content-ttm.js`: только тип «Ожидание АГО». После `…-pick-up-btn` пишет комментарий, выбирает результат «Прервать дозвон» (дальше диагностика) и жмёт `…-submit-and-assign-btn`. Текст `ttmPickupCommentText`, выключатель `ttmPickupAuto` |
 | Форма ассистента | `content-form.js` + `content-form-hook.js` + `openAssistantForm` в background. Успешная отправка → `assistantFormSubmits`, график в настройках popup |
-| Новое событие аналитики | `trackEvent()` + при необходимости Apps Script |
-| Новый переключатель | popup.html, popup.js settings, content script guard |
+| Новое событие аналитики | `trackEvent()`. Имя само попадёт в «Метрики» после «Обновить метрики» |
+| Новый переключатель | popup.html, popup.js settings, content script guard. В статистику: ключ в снимок `analytics.js` и колонка в конец `USER_HEADERS` (`google-sheets-api.gs` и `scripts/build_analytics_dashboard.py`) |
 | Тёмная тема Argus | `argus-dark.css` + `content-argus-theme.js` + `argusDarkTheme` / `systemsDarkPalette` |
 | Тёмная тема Axiros | `axiros-dark.css` + `content-axiros-theme.js` + `axirosDarkTheme` / `systemsDarkPalette` |
 | EPD MAC OUI tooltip | `content-epd-mac.js` + `lookupMacOui` в background + `epdMacYear` |
 | Модель коммутатора ЕПД → ЕБЗ | `content-epd-model.js` + `content-ebz-spd.js` + `epdSwitchModel`. Каталог статей внутри content-epd-model.js |
+| Макросы диагностики ЕПД | `content-epd-macros.js`. Блок хранит `places`: ключ `регион|технология` из «МРФ Агент …» и «Технический учёт …». На новом месте одна попытка. Окно параметров закрывается, место запоминается как серое и больше не жмётся. `BLOCK_SUPPORT[id]` поднимает ревизию, и серые отметки этого блока снова синие. Пункт «Выполнить диагностику» стоит под «Переход в РСО», иначе под «Экспорт результатов» |
 | Свой конструктор | `comment-builder.html` + `openCommentBuilder`; теги: `volgahelp.ru/tag_api/api/tag/?format=json`; paste: `commentBuilderPaste` |
 | Высоты полей 1–5 конструктора | `volgaHelpFieldHeights` в storage; `resize: vertical`; общие для всех окон popup |
 | Переключение заявки в конструкторе | одна window; `volgaHelpSession` onChanged → save draft A, load draft B |
