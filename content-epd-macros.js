@@ -2,8 +2,9 @@
 // ЕПД: один набор блоков диагностики.
 // «Выбрать блоки» в настройках включает выбор: клик добавляет, повторный снимает,
 // ПКМ или Esc заканчивает. Перед добавлением жмётся «выполнить».
-// Если открылось окно параметров, оно закрывается и блок не добавляется.
-// На открытии клиента блоки без результата или старше 15 минут запускаются снова.
+// Свой запуск прячет окно параметров и жмёт «Продолжить».
+// Окно не исчезло — закрываем, место становится серым. Ручной «выполнить» не трогаем.
+// На открытии клиента и при смене левого меню блоки без результата или старше 15 минут запускаются снова.
 // Под «Экспорт результатов» — «Выполнить диагностику».
 
 (function () {
@@ -16,6 +17,11 @@
   const DIALOG_ID = 'tsl-epd-macro-dialog';
   const WATCH_MS = 25000;
   const PROBE_MS = 1200;
+  const PARAM_WAIT_MS = 8000;
+  const PARAM_TAIL_MS = 800;
+  const CONTINUE_GRACE_MS = 2000;
+  const COOLDOWN_WAIT_MS = 60000;
+  const RETRY_MS = 1000;
   // Ревизия поддержки блока. Когда окно параметров для id начнёт обрабатываться,
   // подними число: старые серые отметки этого блока снова станут рабочими.
   const BLOCK_SUPPORT = {};
@@ -27,6 +33,10 @@
   let manual = false;
   let probing = false;
   let swallowClicks = false;
+  let paramArm = false;
+  let paramHold = 0;
+  let stopBatch = false;
+  let userHold = false;
   const attempted = new Set();
 
   function normalize(raw) {
@@ -159,6 +169,19 @@
       '#' + DIALOG_ID + ' .tsl-macro-actions button:hover { background: rgba(30,136,229,.14); }',
       '#' + DIALOG_ID + ' .tsl-macro-actions button:active { background: rgba(30,136,229,.24); }',
       '#' + DIALOG_ID + ' .tsl-macro-actions button:disabled { opacity: .55; cursor: default; }',
+      'html.tsl-epd-hide-params .v-overlay--active:not([data-tsl-param-foreign="1"]):has(.params-container),',
+      '.v-overlay.tsl-epd-param-hidden {',
+      '  visibility: hidden !important;',
+      '  opacity: 0 !important;',
+      '  pointer-events: none !important;',
+      '}',
+      'html.tsl-epd-scroll-free {',
+      '  position: static !important;',
+      '  top: auto !important;',
+      '  left: auto !important;',
+      '  width: auto !important;',
+      '  height: auto !important;',
+      '}',
       '#' + HINT_ID + ' {',
       '  position: fixed;',
       '  left: 50%;',
@@ -329,16 +352,36 @@
 
   function execButton(card) {
     const buttons = card.querySelectorAll('button');
+    let loose = null;
     for (let i = 0; i < buttons.length; i += 1) {
-      const text = (buttons[i].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const text = buttonLabel(buttons[i]);
       if (text === 'выполнить') return buttons[i];
+      if (!loose && /^выполнить\b/.test(text)) loose = buttons[i];
     }
-    return null;
+    return loose;
+  }
+
+  // Кулдаун ЕПД часто не рисуется на кнопке: «выполнить» активно, клик просто не стартует блок.
+  function cardCooling(card) {
+    const button = execButton(card);
+    if (!button) return false;
+    if (button.classList.contains('v-btn--loading')) return false;
+    if (!buttonEnabled(button) || button.classList.contains('v-btn--disabled')) return true;
+    const text = buttonLabel(button);
+    return text !== 'выполнить' && /\d/.test(text);
   }
 
   function snap(card) {
     const stamp = timeCaption(card);
     return stamp ? (stamp.getAttribute('title') || '') : '';
+  }
+
+  function cardShown(card) {
+    if (!card || !card.isConnected) return false;
+    const style = window.getComputedStyle(card);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    const rect = card.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1;
   }
 
   function cardLoading(card) {
@@ -352,31 +395,238 @@
     return false;
   }
 
-  function paramDialog() {
+  function buttonLabel(button) {
+    return (button.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function overlayContent(overlay) {
+    return overlay.querySelector('.v-overlay__content') || overlay;
+  }
+
+  function isFullscreenOverlay(overlay) {
+    if (overlay.classList.contains('v-dialog--fullscreen')) return true;
+    const content = overlayContent(overlay);
+    return !!(content.classList && content.classList.contains('v-dialog--fullscreen'));
+  }
+
+  // «История сессий» полноэкранная и тоже пишет «MAC-адрес» в колонке.
+  // Окно параметров узнаём по форме. Полноэкранный результат без формы не трогаем.
+  function isParamOverlay(overlay) {
+    const content = overlayContent(overlay);
+    if (content.querySelector('.params-container')) return true;
+    if (isFullscreenOverlay(overlay)) return false;
+    const text = (content.textContent || '').toLowerCase();
+    if (/серийн|серий|из сессии|из порта|параметры поиска/.test(text)) return true;
+    if (!/mac-адрес|mac адрес/.test(text)) return false;
+    return !!content.querySelector('input, textarea, .v-field, .v-selection-control');
+  }
+
+  function userParamOpen() {
     const ours = document.getElementById(DIALOG_ID);
     const overlays = document.querySelectorAll('.v-overlay--active');
-    for (let i = overlays.length - 1; i >= 0; i -= 1) {
+    for (let i = 0; i < overlays.length; i += 1) {
       const overlay = overlays[i];
       if (ours && (overlay === ours || ours.contains(overlay))) continue;
-      const content = overlay.querySelector('.v-overlay__content') || overlay;
-      const text = (content.textContent || '').toLowerCase();
-      if (/серийн|серий|из сессии|из порта|mac-адрес|mac адрес/.test(text)) return overlay;
+      if (overlay.dataset.tslParamOwned === '1') continue;
+      if (isParamOverlay(overlay)) return true;
+    }
+    return false;
+  }
+
+  function findOverlayButton(overlay, labels) {
+    const buttons = overlay.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i += 1) {
+      if (labels.indexOf(buttonLabel(buttons[i])) !== -1) return buttons[i];
     }
     return null;
   }
 
+  function buttonEnabled(button) {
+    return !button.disabled && button.getAttribute('aria-disabled') !== 'true';
+  }
+
   function dismissDialog(overlay) {
-    const buttons = overlay.querySelectorAll('button');
-    for (let i = 0; i < buttons.length; i += 1) {
-      const text = (buttons[i].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (text === 'отмена' || text === 'закрыть' || text === 'отменить') {
-        buttons[i].click();
-        return;
-      }
+    const closeBtn = findOverlayButton(overlay, ['отмена', 'закрыть', 'отменить']);
+    if (closeBtn) {
+      closeBtn.click();
+      return;
     }
     const icon = overlay.querySelector('.mdi-close');
-    const closeBtn = icon && icon.closest('button');
-    if (closeBtn) closeBtn.click();
+    const iconBtn = icon && icon.closest('button');
+    if (iconBtn) iconBtn.click();
+  }
+
+  function releaseOverlay(overlay) {
+    if (!overlay) return;
+    overlay.classList.remove('tsl-epd-param-hidden');
+    delete overlay.dataset.tslParamOwned;
+  }
+
+  function markForeignParams() {
+    const overlays = document.querySelectorAll('.v-overlay--active');
+    for (let i = 0; i < overlays.length; i += 1) {
+      if (isParamOverlay(overlays[i])) overlays[i].dataset.tslParamForeign = '1';
+    }
+  }
+
+  function claimParamOverlays() {
+    const stale = document.querySelectorAll('[data-tsl-param-foreign]');
+    for (let i = 0; i < stale.length; i += 1) {
+      if (!stale[i].classList.contains('v-overlay--active')) delete stale[i].dataset.tslParamForeign;
+    }
+    if (!paramArm || stopBatch) return;
+    const overlays = document.querySelectorAll('.v-overlay--active');
+    for (let i = 0; i < overlays.length; i += 1) {
+      const overlay = overlays[i];
+      if (overlay.dataset.tslParamForeign === '1' || overlay.dataset.tslParamOwned === '1') continue;
+      if (!isParamOverlay(overlay)) continue;
+      overlay.dataset.tslParamOwned = '1';
+      overlay.classList.add('tsl-epd-param-hidden');
+    }
+    syncParamScroll();
+  }
+
+  function ourHiddenParamOpen() {
+    const html = document.documentElement;
+    const overlays = document.querySelectorAll('.v-overlay--active');
+    for (let i = 0; i < overlays.length; i += 1) {
+      const overlay = overlays[i];
+      if (overlay.dataset.tslParamForeign === '1') continue;
+      if (overlay.dataset.tslParamOwned === '1' || overlay.classList.contains('tsl-epd-param-hidden')) return true;
+      if (html.classList.contains('tsl-epd-hide-params') && overlay.querySelector('.params-container')) return true;
+    }
+    return false;
+  }
+
+  function foreignDialogOpen() {
+    const overlays = document.querySelectorAll('.v-overlay--active');
+    for (let i = 0; i < overlays.length; i += 1) {
+      const overlay = overlays[i];
+      if (overlay.dataset.tslParamForeign === '1') return true;
+      if (overlay.dataset.tslParamOwned === '1' || overlay.classList.contains('tsl-epd-param-hidden')) continue;
+      if (document.documentElement.classList.contains('tsl-epd-hide-params') && overlay.querySelector('.params-container')) continue;
+      if (overlay.classList.contains('v-dialog') || overlay.getAttribute('role') === 'dialog') return true;
+    }
+    return false;
+  }
+
+  function syncParamScroll() {
+    const html = document.documentElement;
+    if (!ourHiddenParamOpen() || foreignDialogOpen()) {
+      html.classList.remove('tsl-epd-scroll-free');
+      return;
+    }
+    if (!html.classList.contains('v-overlay-scroll-blocked') || html.classList.contains('tsl-epd-scroll-free')) return;
+    const y = Math.abs(parseFloat(getComputedStyle(html).getPropertyValue('--v-body-scroll-y')) || 0);
+    const x = Math.abs(parseFloat(getComputedStyle(html).getPropertyValue('--v-body-scroll-x')) || 0);
+    html.classList.add('tsl-epd-scroll-free');
+    window.scrollTo(x, y);
+  }
+
+  function ownedParamDialog() {
+    const nodes = document.querySelectorAll('.v-overlay--active[data-tsl-param-owned="1"]');
+    return nodes.length ? nodes[nodes.length - 1] : null;
+  }
+
+  function setParamArm(on) {
+    paramArm = on;
+    document.documentElement.classList.toggle('tsl-epd-hide-params', on);
+  }
+
+  async function endParamArm() {
+    document.querySelectorAll('.v-overlay--active[data-tsl-param-owned="1"]').forEach((overlay) => {
+      dismissDialog(overlay);
+    });
+    await sleep(200);
+    document.querySelectorAll('[data-tsl-param-owned]').forEach(releaseOverlay);
+    setParamArm(false);
+    stopBatch = false;
+    document.documentElement.classList.remove('tsl-epd-scroll-free');
+  }
+
+  async function withParamArm(fn) {
+    const top = paramHold === 0;
+    paramHold += 1;
+    if (top) {
+      stopBatch = false;
+      markForeignParams();
+      setParamArm(true);
+    }
+    try {
+      return await fn();
+    } finally {
+      paramHold -= 1;
+      if (paramHold === 0) await endParamArm();
+    }
+  }
+
+  function userTookOver() {
+    stopBatch = true;
+    userHold = true;
+    document.documentElement.classList.remove('tsl-epd-hide-params');
+    document.documentElement.classList.remove('tsl-epd-scroll-free');
+  }
+
+  async function settleParamDialog(overlay) {
+    const started = Date.now();
+    let clickedAt = 0;
+    while (Date.now() - started < COOLDOWN_WAIT_MS) {
+      if (!overlay.isConnected || !overlay.classList.contains('v-overlay--active')) {
+        releaseOverlay(overlay);
+        return 'ok';
+      }
+      const go = findOverlayButton(overlay, ['продолжить']);
+      if (go && !buttonEnabled(go)) {
+        if (Date.now() - started >= COOLDOWN_WAIT_MS) break;
+        await sleep(RETRY_MS);
+        continue;
+      }
+      if (go && !clickedAt) {
+        clickNoScroll(go);
+        clickedAt = Date.now();
+      }
+      if (clickedAt && Date.now() - clickedAt >= CONTINUE_GRACE_MS) break;
+      if (!go && Date.now() - started >= 500) break;
+      await sleep(40);
+    }
+    if (!overlay.isConnected || !overlay.classList.contains('v-overlay--active')) {
+      releaseOverlay(overlay);
+      return 'ok';
+    }
+    dismissDialog(overlay);
+    await sleep(200);
+    if (!overlay.isConnected || !overlay.classList.contains('v-overlay--active')) releaseOverlay(overlay);
+    return 'fail';
+  }
+
+  async function runCard(card) {
+    if (stopBatch || !card || !card.isConnected || cardLoading(card)) return 'skip';
+    const button = execButton(card);
+    if (!button || button.disabled) return 'skip';
+    clickNoScroll(button);
+    const started = Date.now();
+    let sawLoading = false;
+    let quietSince = 0;
+    while (Date.now() - started < PARAM_WAIT_MS) {
+      claimParamOverlays();
+      const dialog = ownedParamDialog();
+      if (dialog) return settleParamDialog(dialog);
+      if (stopBatch) return 'none';
+      if (cardLoading(card)) {
+        sawLoading = true;
+        quietSince = 0;
+      } else if (sawLoading) {
+        if (!quietSince) quietSince = Date.now();
+        if (Date.now() - quietSince >= PARAM_TAIL_MS) return 'none';
+      } else if (Date.now() - started >= PROBE_MS) {
+        return 'none';
+      }
+      await sleep(40);
+    }
+    claimParamOverlays();
+    const late = ownedParamDialog();
+    if (late) return settleParamDialog(late);
+    return 'none';
   }
 
   function setBusy(busy) {
@@ -395,47 +645,13 @@
     window.scrollTo(x, y);
   }
 
-  function clickCards(cards) {
-    cards.forEach((card) => {
-      if (!card || !card.isConnected || cardLoading(card)) return;
-      const button = execButton(card);
-      if (!button || button.disabled) return;
-      clickNoScroll(button);
-    });
-  }
-
-  async function dismissParamDialogs() {
-    const started = Date.now();
-    let saw = false;
-    while (Date.now() - started < PROBE_MS) {
-      const dialog = paramDialog();
-      if (dialog) {
-        saw = true;
-        dismissDialog(dialog);
-      }
-      await sleep(80);
-    }
-    return saw;
-  }
-
   async function probeParamDialog(card) {
     if (cardLoading(card)) return false;
-    const button = execButton(card);
-    if (!button || button.disabled) return false;
-    const overlaysBefore = document.querySelectorAll('.v-overlay--active').length;
-    clickNoScroll(button);
-    const started = Date.now();
-    while (Date.now() - started < PROBE_MS) {
-      const dialog = paramDialog();
-      if (dialog && document.querySelectorAll('.v-overlay--active').length > overlaysBefore) {
-        dismissDialog(dialog);
-        await sleep(300);
-        if (paramDialog()) dismissDialog(paramDialog());
-        return true;
-      }
-      await sleep(80);
-    }
-    return false;
+    let failed = false;
+    await withParamArm(async () => {
+      failed = (await runCard(card)) === 'fail';
+    });
+    return failed;
   }
 
   function writeSettings(patch) {
@@ -580,9 +796,17 @@
     if (!key) return { ready, fresh };
     settings.blocks.forEach((item) => {
       const card = findCard(item.id);
-      if (!card || !card.isConnected || cardLoading(card) || blockedHere(item)) return;
+      if (!card || !card.isConnected || cardLoading(card) || !cardShown(card)) return;
       const attempt = location.pathname + '|' + item.id;
       if (!force && attempted.has(attempt)) return;
+      if (blockedHere(item)) {
+        if (!force && !needsRun(card)) {
+          attempted.add(attempt);
+          return;
+        }
+        ready.push(card);
+        return;
+      }
       const place = placeOf(item, key);
       if (place && place.ok) {
         if (!force && !needsRun(card)) {
@@ -602,58 +826,173 @@
     return { ready, fresh };
   }
 
-  async function classifyCard(item, card) {
-    const key = contextKey();
-    const attempt = location.pathname + '|' + item.id;
-    if (!key || !card || cardLoading(card)) return;
-    const button = execButton(card);
-    if (!button || button.disabled) return;
-    const overlaysBefore = document.querySelectorAll('.v-overlay--active').length;
-    clickNoScroll(button);
-    const started = Date.now();
-    let failed = false;
-    while (Date.now() - started < PROBE_MS) {
-      const dialog = paramDialog();
-      if (dialog && document.querySelectorAll('.v-overlay--active').length > overlaysBefore) {
-        failed = true;
-        dismissDialog(dialog);
-        break;
-      }
-      await sleep(80);
+  function finishStarted(entry) {
+    const block = entry.item || blockFromCard(entry.card);
+    if (!block) return;
+    attempted.add(location.pathname + '|' + block.id);
+    if (entry.fresh) {
+      rememberPlace(block.id, contextKey(), entry.result !== 'fail');
+      return;
     }
-    if (failed && paramDialog()) dismissDialog(paramDialog());
-    rememberPlace(item.id, key, !failed);
-    attempted.add(attempt);
+    if (entry.result === 'fail') rememberPlace(block.id, contextKey(), false);
+    if (entry.result !== 'ok') return;
+    const item = settings.blocks.find((saved) => saved.id === block.id);
+    if (item && blockedHere(item)) rememberPlace(block.id, contextKey(), true);
+  }
+
+  function startCard(card) {
+    if (stopBatch || !card || !card.isConnected || cardLoading(card)) return 'skip';
+    const button = execButton(card);
+    if (!button) return 'skip';
+    if (cardCooling(card) || !buttonEnabled(button)) return 'wait';
+    clickNoScroll(button);
+    return 'clicked';
+  }
+
+  function retryCard(item) {
+    item.lastTry = Date.now();
+    if (cardLoading(item.card) || cardCooling(item.card)) return;
+    const button = execButton(item.card);
+    if (!button || !buttonEnabled(button) || buttonLabel(button) !== 'выполнить') return;
+    clickNoScroll(button);
+  }
+
+  async function watchStarted(items) {
+    if (!items.length) return;
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < COOLDOWN_WAIT_MS) {
+      claimParamOverlays();
+      const dialog = ownedParamDialog();
+      if (dialog) {
+        const result = await settleParamDialog(dialog);
+        if (items.length === 1) items[0].result = result;
+        continue;
+      }
+      if (stopBatch) break;
+      let pending = false;
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        if (item.done) continue;
+        if (cardCooling(item.card)) item.sawCooling = true;
+        if (snap(item.card) !== item.stamp) item.sawLoading = true;
+        if (cardLoading(item.card)) {
+          item.sawLoading = true;
+          item.quietSince = 0;
+          pending = true;
+          continue;
+        }
+        if (item.sawLoading) {
+          if (!item.quietSince) item.quietSince = Date.now();
+          if (Date.now() - item.quietSince >= PARAM_TAIL_MS) item.done = true;
+          else pending = true;
+          continue;
+        }
+        // Клик не принят: ЕПД ещё на своём кулдауне. Кнопка при этом может выглядеть обычной.
+        if (Date.now() - startedAt >= COOLDOWN_WAIT_MS) {
+          item.done = true;
+          continue;
+        }
+        pending = true;
+        if (Date.now() - item.lastTry >= 2000) retryCard(item);
+      }
+      if (!pending) break;
+      await sleep(40);
+    }
+    items.forEach(finishStarted);
+  }
+
+  async function runBatch(batch) {
+    const entries = [];
+    batch.ready.forEach((card) => entries.push({ card: card, fresh: false, item: null }));
+    batch.fresh.forEach((row) => entries.push({ card: row.card, fresh: true, item: row.item }));
+    if (!entries.length) return;
+    await withParamArm(async () => {
+      const started = [];
+      for (let i = 0; i < entries.length; i += 1) {
+        if (stopBatch) break;
+        const status = startCard(entries[i].card);
+        if (status === 'skip') continue;
+        started.push({
+          card: entries[i].card,
+          fresh: entries[i].fresh,
+          item: entries[i].item,
+          sawLoading: false,
+          sawCooling: status === 'wait',
+          quietSince: 0,
+          lastTry: status === 'clicked' ? Date.now() : 0,
+          stamp: snap(entries[i].card),
+          done: false,
+          result: 'none'
+        });
+      }
+      await watchStarted(started);
+    });
   }
 
   function hasRunnable() {
     return settings.blocks.length > 0;
   }
 
+  function anyCooling() {
+    for (let i = 0; i < settings.blocks.length; i += 1) {
+      const card = findCard(settings.blocks[i].id);
+      if (card && cardCooling(card)) return true;
+    }
+    return false;
+  }
+
   async function pump() {
     if (pumping || manual || probing || !settings.enabled || !onCustomer() || !hasRunnable()) return;
     pumping = true;
+    const armAt = Date.now();
+    paramHold += 1;
+    markForeignParams();
+    setParamArm(true);
     try {
       while (settings.enabled && onCustomer() && !manual && !probing && hasRunnable()) {
+        if (anyCooling() && Date.now() - armAt < COOLDOWN_WAIT_MS) {
+          watchUntil = Math.max(watchUntil, Date.now() + 1000);
+        }
+        if (userHold) {
+          if (userParamOpen()) {
+            await sleep(300);
+            if (Date.now() > watchUntil) break;
+            continue;
+          }
+          userHold = false;
+          stopBatch = false;
+        }
+        const dialog = ownedParamDialog();
+        if (dialog) {
+          await settleParamDialog(dialog);
+          continue;
+        }
         mountButtons();
         markCards();
         const batch = splitByPlace(false);
-        if (batch.ready.length) {
-          clickCards(batch.ready);
-          batch.ready.forEach((card) => {
-            const block = blockFromCard(card);
-            if (block) attempted.add(location.pathname + '|' + block.id);
-          });
-          await dismissParamDialogs();
-        } else if (batch.fresh.length) {
-          await classifyCard(batch.fresh[0].item, batch.fresh[0].card);
-        }
+        if (batch.ready.length || batch.fresh.length) await runBatch(batch);
         if (Date.now() > watchUntil) break;
         await sleep(batch.fresh.length ? 200 : 700);
       }
     } finally {
+      paramHold -= 1;
+      if (paramHold === 0) await endParamArm();
       pumping = false;
     }
+  }
+
+  function hasPendingAuto() {
+    if (!onCustomer() || !settings.enabled || manual || probing || pumping) return false;
+    if (!contextKey()) return false;
+    for (let i = 0; i < settings.blocks.length; i += 1) {
+      const item = settings.blocks[i];
+      const card = findCard(item.id);
+      if (!card || cardLoading(card) || !cardShown(card) || !execButton(card)) continue;
+      if (attempted.has(location.pathname + '|' + item.id)) continue;
+      if (!needsRun(card)) continue;
+      return true;
+    }
+    return false;
   }
 
   function armWatch() {
@@ -666,12 +1005,7 @@
     if (!settings.enabled || manual || probing) return;
     manual = true;
     try {
-      const batch = splitByPlace(true);
-      clickCards(batch.ready);
-      await dismissParamDialogs();
-      for (let i = 0; i < batch.fresh.length; i += 1) {
-        await classifyCard(batch.fresh[i].item, batch.fresh[i].card);
-      }
+      await runBatch(splitByPlace(true));
     } finally {
       manual = false;
     }
@@ -715,6 +1049,10 @@
 
   document.addEventListener('click', (event) => {
     if (swallowClicks) return;
+    if (paramArm) {
+      const button = event.target && event.target.closest && event.target.closest('button');
+      if (button && buttonLabel(button) === 'выполнить') userTookOver();
+    }
     const runBtn = event.target && event.target.closest && event.target.closest('#' + BUTTONS_ID);
     if (runBtn) {
       event.preventDefault();
@@ -755,6 +1093,7 @@
   let lastPath = '';
   const observer = new MutationObserver(() => {
     if (!document.body) return;
+    claimParamOverlays();
     ensureStyle();
     applyPickMode();
     mountButtons();
@@ -762,6 +1101,9 @@
     if (onCustomer() && location.pathname !== lastPath) {
       lastPath = location.pathname;
       attempted.clear();
+      userHold = false;
+      armWatch();
+    } else if (hasPendingAuto()) {
       armWatch();
     }
   });
